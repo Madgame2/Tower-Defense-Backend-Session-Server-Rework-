@@ -8,9 +8,11 @@ using GameServer.Application.Services.Factories.GameObjectFactory.Modules.Base;
 using GameServer.Application.Services.Factories.GameObjectFactory.Modules.HitBoxFactoryComponent;
 using GameServer.Application.Services.Factories.GameObjectFactory.Modules.SpawnAnchorFactoryComponent;
 using GameServer.Application.Services.Factories.GameObjectFactory.Modules.UpperBodyFactoryComponent;
+using GameServer.Application.Services.HitBoxCollision.Extentions;
 using GameServer.Application.Services.LightEnityesSpawnerService.Extentions;
 using GameServer.Application.Services.StaticResources;
 using GameServer.Application.Session.ClientStateMachine.Extentions;
+using GameServer.Application.Session.Services.EventQuery.ExtentionsMethods;
 using GameServer.Application.Session.Services.GameObjectSpawner.Extentions;
 using GameServer.Application.Session.Services.QueryServices.SearchService.Engine.Extentions;
 using GameServer.Application.Session.Services.ReplicationService.Extentions;
@@ -38,7 +40,6 @@ using GameServer.Domain.UDP.Interfaces;
 using GameServer.Endpoints;
 using GameServer.GameLoop.Core.Simultaion.Factory;
 using GameServer.GameLoop.Core.Simultaion.Factory.Interfaces;
-using GameServer.GameObjectComponentsAndServices.Services.HitBoxesColitionService;
 using GameServer.Infrastructure.Connection;
 using GameServer.Infrastructure.Factory.WSContext;
 using GameServer.Infrastructure.Networking;
@@ -155,6 +156,7 @@ builder.Services.AddGameObjectSpawnerService();
 builder.Services.AddClentStateMachine();
 builder.Services.AddReplicationService();
 builder.Services.AddLightEntitySpawner();
+builder.Services.AddEventQueueService();
 
 var app = builder.Build();
 

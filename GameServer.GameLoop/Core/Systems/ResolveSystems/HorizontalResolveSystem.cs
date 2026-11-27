@@ -1,5 +1,6 @@
 ﻿using GameServer.Application.Components.GameObjectsComponents;
 using GameServer.Domain.Core.GameObjects;
+using GameServer.Domain.Services.HitBoxColission.Interffaces;
 using GameServer.Domain.SessionWorld;
 using GameServer.Domain.SessionWorld.Interfaces;
 using GameServer.Domain.SessionWorld.Model;
@@ -9,7 +10,6 @@ using GameServer.Domain.SessionWorld.Services.WorldQuery.SearchService.Model;
 using GameServer.Domain.SessionWorld.Services.WorldQuery.SearchService.Operators.Extentions;
 using GameServer.GameLoop.Core.Simultaion.Steps.Interfaces;
 using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.Transform;
-using GameServer.GameObjectComponentsAndServices.Services.HitBoxesColitionService.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -96,9 +96,9 @@ namespace GameServer.GameLoop.Core.Systems.ResolveSystems
                     Matrix4x4 treeHitboxWorldMatrix = _hitBoxComponent.LocalMatrix * treeTransform;
 
                     if (_hitBoxCollisionService.TryComputePenetration(
-                        in _palyerHitBox,
+                        in _palyerHitBox.Data,
                         in playerTransform,
-                        in _hitBoxComponent,
+                        in _hitBoxComponent.Data,
                         in treeHitboxWorldMatrix,
                         out Vector3 direction,
                         out float depth))

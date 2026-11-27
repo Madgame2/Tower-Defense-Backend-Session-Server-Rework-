@@ -31,9 +31,9 @@ namespace GameServer.Application.Session.Services.ObjectRegister.Midleware.Modul
                         _repository.Add(hitBox);
                     }
                 }
-
-                next(ctx);
             }
+
+            next(ctx);
         }
     }
 }

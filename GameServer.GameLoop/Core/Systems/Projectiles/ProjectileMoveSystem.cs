@@ -3,7 +3,8 @@ using EntityLib.Models;
 using EntityLib.Services;
 using GameServer.Domain.SessionWorld;
 using GameServer.GameLoop.Core.Simultaion.Steps.Interfaces;
-using GameServer.СomponentsForLightweightEntities;
+using GameServer.СomponentsForLightweightEntities.Common;
+using GameServer.СomponentsForLightweightEntities.Projectile_components;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -23,7 +24,7 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
                 .With<ProjectileTag>()
                 .With<VelocityComponent>()
                 .With<PossitionComponent>()
-                .Create();
+                .Build();
 
             _velocityStash = world.GetStash<VelocityComponent>();
             _positionStash = world.GetStash<PossitionComponent>();

@@ -1,4 +1,5 @@
-﻿using System;
+﻿using GameServer.Domain.Services.HitBoxColission.Model;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -24,5 +25,7 @@ namespace GameServer.Domain.SessionWorld.Services.ObjectRegister.Interfaces
     public interface IObjectHandler<T, TSearch> : IObjectHandler<T>
     {
         T? Get(TSearch arg);
+        T Remove(TSearch obj);
+
     }
 }

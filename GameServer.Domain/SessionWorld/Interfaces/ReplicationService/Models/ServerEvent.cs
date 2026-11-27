@@ -81,14 +81,14 @@ namespace GameServer.Domain.SessionWorld.Interfaces.ReplicationService.Models
             };
         }
 
-        public static ServerEvent Removed()
+        public static ServerEvent Removed(uint objectId)
         {
             return new ServerEvent
             {
                 eventType = EventType.DespawnEvent,
                 despawnEvent = new DespawnEvent
                 {
-
+                    ObjectId = objectId
                 }
             };
         }

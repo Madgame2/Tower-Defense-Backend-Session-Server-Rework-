@@ -7,7 +7,9 @@ using GameServer.Domain.Player;
 using GameServer.Domain.SessionWorld;
 using GameServer.Domain.UDP.Interfaces;
 using GameServer.GameLoop.Core.Simultaion.Steps.Interfaces;
-using GameServer.СomponentsForLightweightEntities;
+using GameServer.СomponentsForLightweightEntities.Common;
+using GameServer.СomponentsForLightweightEntities.NPC_Components;
+using GameServer.СomponentsForLightweightEntities.Projectile_components;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
@@ -26,9 +28,12 @@ namespace GameServer.GameLoop.Core.Systems.NetworkSystems
         private List<EntityState> _statesBuffer = new();
 
         private Filter _projectilesFilter;
+        private Filter _npcFilter;
+
         private Stash<IDComponent> _idStash;
         private Stash<PossitionComponent> _positionStash;
         private Stash<RotationComponent> _rotationStash;
+        private Stash<HPComponent> _hpStash;
 
         public EntitystateBroadcastSystem(IUdpSender udpSender, IConnectedClientsStorage connectedClientsStorage)
         {
@@ -43,20 +48,67 @@ namespace GameServer.GameLoop.Core.Systems.NetworkSystems
                 .With<IDComponent>()
                 .With<PossitionComponent>()
                 .With<RotationComponent>()
-                .Create();
+                .Build();
+
+            _npcFilter = Filter.Create()
+                .With<NPCTag>()
+                .With<IDComponent>()
+                .With<PossitionComponent>()
+                .With<RotationComponent>()
+                .Build();
 
             _idStash = world.GetStash<IDComponent>();
             _positionStash = world.GetStash<PossitionComponent>();
             _rotationStash = world.GetStash<RotationComponent>();
+            _hpStash = world.GetStash<HPComponent>();
         }
 
 
         public void NetworkTick(float delta, uint tick, GameRoom world)
         {
-            var stopwatch = Stopwatch.StartNew();
-
             _statesBuffer.Clear();
 
+            GetProjectilesSnapshots(world);
+            GetNpcSnapshots(world);
+
+            ReadOnlySpan<EntityState> entries =
+                CollectionsMarshal.AsSpan(_statesBuffer);
+
+            ProcessShapshots(tick, world, entries);
+        }
+
+        private void GetNpcSnapshots(GameRoom world)
+        {
+            foreach (var entity in world.GetEnities(_npcFilter))
+            {
+                ref var idComponent = ref _idStash.Get(entity);
+                ref var positionComponent = ref _positionStash.Get(entity);
+                ref var rotationComponent = ref _rotationStash.Get(entity);
+
+                if (!_hpStash.Has(entity))
+                {
+                    _statesBuffer.Add(
+                        EntityState.NpcSnapshot(
+                            idComponent.ObjectId,
+                            positionComponent.Position,
+                            rotationComponent.Rotation));
+
+                    return;
+                }
+
+                ref var hpComponent = ref _hpStash.Get(entity);
+
+                _statesBuffer.Add(
+                        EntityState.NpcSnapshot(
+                            idComponent.ObjectId,
+                            positionComponent.Position,
+                            rotationComponent.Rotation,
+                            hpComponent.HP));
+            }
+        }
+
+        private void GetProjectilesSnapshots(GameRoom world)
+        {
             foreach (var entity in world.GetEnities(_projectilesFilter))
             {
                 ref var idComponent = ref _idStash.Get(entity);
@@ -69,12 +121,10 @@ namespace GameServer.GameLoop.Core.Systems.NetworkSystems
                         positionComponent.Position,
                         rotationComponent.Rotation));
             }
+        }
 
-           long collectTime = stopwatch.ElapsedTicks;
-
-            ReadOnlySpan<EntityState> entries =
-                CollectionsMarshal.AsSpan(_statesBuffer);
-
+        private void ProcessShapshots(uint tick, GameRoom world, ReadOnlySpan<EntityState> entries)
+        {
             int requiredSize = EntitesStatSnapshotWriter.GetSize(entries);
 
             byte[] buffer = ArrayPool<byte>.Shared.Rent(requiredSize);
@@ -88,18 +138,8 @@ namespace GameServer.GameLoop.Core.Systems.NetworkSystems
                     tick,
                     buffer.AsSpan(0, requiredSize));
 
-                long serializeTime = stopwatch.ElapsedTicks - collectTime;
-
                 SendSnapshot(world, buffer.AsMemory(0, written));
 
-                stopwatch.Stop();
-
-                ////Console.WriteLine(
-                //    $"[NetworkTick] Entities: {entries.Length} | " +
-                //    $"Collect: {collectTime * 1000.0 / Stopwatch.Frequency:F3} ms | " +
-                //    $"Serialize: {serializeTime * 1000.0 / Stopwatch.Frequency:F3} ms | " +
-                //    $"Total: {stopwatch.Elapsed.TotalMilliseconds:F3} ms | " +
-                //    $"Bytes: {written}");
             }
             finally
             {

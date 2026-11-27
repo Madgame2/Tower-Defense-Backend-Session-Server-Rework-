@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Folder Include="Services\HitBoxesColitionService\" />
     <Folder Include="SessionWorld\EntitySystem\Models\" />
     <Folder Include="SessionWorld\Graphs\LandscapeGraph\Nodes\Operations\" />
     <Folder Include="SessionWorld\Graphs\Meta\Enums\" />

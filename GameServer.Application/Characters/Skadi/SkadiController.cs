@@ -13,14 +13,17 @@ using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.Character
 using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.CharacterDefenitions.SpawnPointAnchor;
 using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.Phisycs;
 using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.Transform;
-using GameServer.СomponentsForLightweightEntities;
 using GameServer.Application.Services.LightEnityesSpawnerService.Extentions;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
-using VelocityComponent = GameServer.СomponentsForLightweightEntities.VelocityComponent;
+using VelocityComponent = GameServer.СomponentsForLightweightEntities.Common.VelocityComponent;
 using GameServer.Domain.SessionWorld.Interfaces;
+using GameServer.СomponentsForLightweightEntities.Common;
+using GameServer.СomponentsForLightweightEntities.Projectile_components;
+using GameServer.Domain.SessionWorld.Interfaces.ReplicationService.Models.Spawn.Payload.Projectile;
+using GameServer.СomponentsForLightweightEntities.Network;
 
 namespace GameServer.Application.Characters.Skadi
 {
@@ -160,30 +163,34 @@ namespace GameServer.Application.Characters.Skadi
 
             var entity = _lightEnitySpawner.CreateEntity()
                 .With(new ProjectileTag())
+                .With(new NetworkLinkedTag())
                 .With(new PhysicalObjectTag())
+                .With(new ObjectTypeComponent { ObjectType = ObjectType.Projectile })
                 .With(new PrefabComponent { Prefab = prefab })
                 .With(new PossitionComponent { Position = component.WorldSpawnPoint, })
                 .With(new RotationComponent { Rotation = rotation })
                 .With(new VelocityComponent {Velocity = direction* TEMP_ARROW_FORECE })
                 .Build();
 
-            var idComponent = gameRoom.GetStash<IDComponent>().Get(entity);
-            var positionComponent = gameRoom.GetStash<PossitionComponent>().Get(entity);
-            var rotationComponent = gameRoom.GetStash<RotationComponent>().Get(entity);
+            gameRoom.ObjectRegistry.Add(entity);
 
-            var projjectilePayload = new ProjectilePayload
-            {
-                prefabId = 1,
-                Position = positionComponent.Position,
-                Rotation = rotationComponent.Rotation,
-            };
+            //var idComponent = gameRoom.GetStash<IDComponent>().Get(entity);
+            //var positionComponent = gameRoom.GetStash<PossitionComponent>().Get(entity);
+            //var rotationComponent = gameRoom.GetStash<RotationComponent>().Get(entity);
 
-            var payload = new SpawnPayload
-            {
-                projectilePayload = projjectilePayload
-            };
+            //var projjectilePayload = new ProjectilePayload
+            //{
+            //    prefabId = 1,
+            //    Position = positionComponent.Position,
+            //    Rotation = rotationComponent.Rotation,
+            //};
 
-            _onReplication?.Invoke(ServerEvent.Created(idComponent.ObjectId, ObjectType.Projectile, payload));
+            //var payload = new SpawnPayload
+            //{
+            //    projectilePayload = projjectilePayload
+            //};
+
+            //_onReplication?.Invoke(ServerEvent.Created(idComponent.ObjectId, ObjectType.Projectile, payload));
         }
 
         private static Quaternion DirectionToQuaternion(Vector3 direction, Vector3 upVector)

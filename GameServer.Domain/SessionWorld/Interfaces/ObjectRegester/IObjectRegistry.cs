@@ -12,6 +12,7 @@ namespace GameServer.Domain.SessionWorld.Interfaces.ObjectRegester
         void Remove<T>(T obj);
         void Change<T>(T obj);
         TResult? Get<TResult, TSearch>(TSearch arg);
+        TResult RemoveBy<TResult, TArg>(TArg arg);
 
         ReadOnlySpan<T> GetAll<T>();
 

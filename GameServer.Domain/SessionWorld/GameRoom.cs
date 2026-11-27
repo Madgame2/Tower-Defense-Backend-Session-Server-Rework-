@@ -1,6 +1,8 @@
 ﻿using GameServer.Domain.ColliderSystem.Core;
 using GameServer.Domain.ColliderSystem.Enum;
 using GameServer.Domain.Player;
+using GameServer.Domain.Services.EventQueue.EventQueueRegester.Interfaces;
+using GameServer.Domain.Services.EventQueue.interfaces;
 using GameServer.Domain.SessionWorld.ChunksService.ChunkStorage;
 using GameServer.Domain.SessionWorld.ChunksService.ChunkStorage.Interfaces;
 using GameServer.Domain.SessionWorld.Generators;
@@ -8,6 +10,7 @@ using GameServer.Domain.SessionWorld.Interfaces;
 using GameServer.Domain.SessionWorld.Interfaces.LightEntitiesSpawnService;
 using GameServer.Domain.SessionWorld.Interfaces.ObjectRegester;
 using GameServer.Domain.SessionWorld.Interfaces.ReplicationService;
+using GameServer.Domain.SessionWorld.Interfaces.ReplicationService.Models;
 using GameServer.Domain.SessionWorld.Interfaces.ReplicationService.ReplicationLog;
 using GameServer.Domain.SessionWorld.Meta.Interfaces;
 using GameServer.Domain.SessionWorld.Model;
@@ -42,6 +45,7 @@ namespace GameServer.Domain.SessionWorld
         private readonly IObjectRegistry _objectRegistry;
         private readonly IObjectRegesterContext _objectRegesterContext;
         private readonly IReplicationRegistry _replicationRegistry;
+        private readonly IEventQueueRegistry _EventQueueRegester;
 
         private ReplicationLog _logs;
 
@@ -65,6 +69,7 @@ namespace GameServer.Domain.SessionWorld
         public ReplicationLog Logs { get => _logs; }
 
         public Player.Player[] AllPlayers { get => _playersStorage.GetAll(); }
+        public IEventQueueRegistry EventsRegester { get => _EventQueueRegester; }
 
         public GameRoom(
             IChunksSettings chunksSettings,
@@ -80,6 +85,7 @@ namespace GameServer.Domain.SessionWorld
             IPlayersStorage playersStorage,
             IChunkStorage chunkStorage,
             IIndexStorage indexStorage,
+            IEventQueueRegistry eventRegester,
             IEnumerable<IObjectHandler> handlers)
         {
             _chunksSettings = chunksSettings;
@@ -90,6 +96,7 @@ namespace GameServer.Domain.SessionWorld
             _replicationRegistry = replicationRegistry;
             _lightEntitySpawner = lightEntitySpawner;
             _objectRegesterContext = regesterContext;
+            _EventQueueRegester = eventRegester;
 
             _chunkStorage = chunkStorage;
             _playersStorage = playersStorage;
@@ -168,7 +175,10 @@ namespace GameServer.Domain.SessionWorld
             }
         }
 
-
+        public void EnqueuEvent(uint tick,ServerEvent serverEvent)
+        {
+            _logs.AddEntry(tick, serverEvent);
+        }
 
         public class GameRoomContext
         {

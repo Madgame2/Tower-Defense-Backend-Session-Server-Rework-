@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using GameServer.Contracts.WorldStates.EntityState.Projectile;
 using System.Numerics;
+using GameServer.Contracts.WorldStates.EntityState.Npc;
 
 namespace GameServer.Contracts.WorldStates.EntityState
 {
@@ -16,12 +17,15 @@ namespace GameServer.Contracts.WorldStates.EntityState
 
         [FieldOffset(1)]
         public ProjectileState projectile;
+        [FieldOffset(1)]
+        public NpcState Npc;
 
         public readonly int GetSize()
         {
             return 1 + (objectType switch
             {
                 ObjectType.Projectile => projectile.GetSize(),
+                ObjectType.Npc => Npc.GetSize(),
                 _ => throw new NotSupportedException(
                     $"Unsupported entity type: {objectType}")
             });
@@ -34,6 +38,8 @@ namespace GameServer.Contracts.WorldStates.EntityState
             return 1 + (objectType switch
             {
                 ObjectType.Projectile => projectile.WriteTo(destination.Slice(1)),
+                ObjectType.Npc => Npc.WriteTo(destination.Slice(1)),
+
                 _ => throw new NotSupportedException(
                     $"Unsupported entity type: {objectType}")
             });
@@ -52,6 +58,44 @@ namespace GameServer.Contracts.WorldStates.EntityState
                     ObjectId = objectID,
                     Position = position,
                     Rotation = rotation
+                }
+            };
+        }
+
+
+        public static EntityState NpcSnapshot(
+            uint objectID,
+            Vector3 position,
+            Quaternion rotation)
+        {
+            return new EntityState
+            {
+                objectType = ObjectType.Npc,
+                Npc = new NpcState
+                {
+                    ObjectId = objectID,
+                    Possition = position,
+                    Rotation = rotation,
+                    CurentHp = -1
+                }
+            };
+        }
+
+        public static EntityState NpcSnapshot(
+            uint objectID,
+            Vector3 position,
+            Quaternion rotation,
+            float currentHp)
+        {
+            return new EntityState
+            {
+                objectType = ObjectType.Npc,
+                Npc = new NpcState
+                {
+                    ObjectId = objectID,
+                    Possition = position,
+                    Rotation = rotation,
+                    CurentHp = currentHp
                 }
             };
         }

@@ -25,7 +25,7 @@ namespace EntityLib.Services
             return this;
         }
 
-        public Filter Create() =>
+        public Filter Build() =>
             new(
                 _include.ToArray(),
                 _exclude.ToArray());

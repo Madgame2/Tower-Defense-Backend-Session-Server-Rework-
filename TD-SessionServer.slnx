@@ -3,6 +3,7 @@
   <Project Path="GameServer.Application/GameServer.Application.csproj" />
   <Project Path="GameServer.Contracts/GameServer.Contracts.csproj" />
   <Project Path="GameServer.Domain/GameServer.Domain.csproj" />
+  <Project Path="GameServer.GameDefinitions/GameServer.GameDefinitions.csproj" Id="e39cb0bd-7f0c-4ce8-81ff-1d7d3606e196" />
   <Project Path="GameServer.GameLoop/GameServer.GameLoop.csproj" />
   <Project Path="GameServer.GameObjectComponents/GameServer.GameObjectComponentsAndServices.csproj" Id="6ba5f670-8edc-4777-999c-b76145ae8206" />
   <Project Path="GameServer.Infrastructure/GameServer.Infrastructure.csproj" />

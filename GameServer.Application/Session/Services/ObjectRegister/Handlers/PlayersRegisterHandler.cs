@@ -76,7 +76,7 @@ namespace GameServer.Domain.SessionWorld.Services.ObjectRegister.Handlers
         public void Remove(Player.Player obj)
         {
             _playerStorage.Remove(obj.PlayerId);
-            _onReplication?.Invoke(ServerEvent.Removed());
+            _onReplication?.Invoke(ServerEvent.Removed(obj.ObjectId));
         }
 
         public Player.Player? Get(string arg)
@@ -87,6 +87,16 @@ namespace GameServer.Domain.SessionWorld.Services.ObjectRegister.Handlers
         public ReadOnlySpan<Player.Player> GetAll()
         {
             return _playerStorage.GetAll();
+        }
+
+        public Player.Player Remove(uint obj)
+        {
+            throw new NotImplementedException();
+        }
+
+        public Player.Player Remove(string obj)
+        {
+            throw new NotImplementedException();
         }
     }
 }

@@ -7,6 +7,7 @@ using GameServer.Domain.SessionWorld.Interfaces.ReplicationService.ReplicationLo
 using GameServer.Domain.UDP.Interfaces;
 using GameServer.Domain.UDP.Meta;
 using GameServer.GameLoop.Core.Simultaion.Steps.Interfaces;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Buffers;
@@ -22,15 +23,18 @@ namespace GameServer.GameLoop.Core.Systems.Replication
         private readonly IConnectedClientsStorage _connectedClientsStorage;
         private readonly ILogPreprocessor _logPreprocessor;
         private readonly IUdpSender _udpSender;
+        private readonly ILogger<WorldReplicationBroadcastSystem> _logger;
 
         public WorldReplicationBroadcastSystem(
             IConnectedClientsStorage connectedClientsStorage,
             ILogPreprocessor logPreprocessor,
-            IUdpSender udpSender)
+            IUdpSender udpSender,
+            ILogger<WorldReplicationBroadcastSystem> logger)
         {
             _connectedClientsStorage = connectedClientsStorage;
             _logPreprocessor = logPreprocessor;
             _udpSender = udpSender;
+            _logger = logger;
         }
 
         public void OnAwake(GameRoom world)

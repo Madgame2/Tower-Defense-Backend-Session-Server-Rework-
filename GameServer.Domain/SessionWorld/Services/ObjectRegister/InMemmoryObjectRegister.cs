@@ -1,4 +1,5 @@
-﻿using GameServer.Domain.SessionWorld.Interfaces.ObjectRegester;
+﻿using GameServer.Domain.Services.HitBoxColission.Model;
+using GameServer.Domain.SessionWorld.Interfaces.ObjectRegester;
 using GameServer.Domain.SessionWorld.Interfaces.ObjectRegester.Middleware.Context;
 using GameServer.Domain.SessionWorld.Interfaces.ObjectRegester.Middleware.Delegates;
 using GameServer.Domain.SessionWorld.Interfaces.ObjectRegester.Middleware.Meta;
@@ -59,6 +60,25 @@ namespace GameServer.Domain.SessionWorld.Services.ObjectRegister
             }
 
             return typedHandler.Get(arg);
+        }
+
+        public TResult RemoveBy<TResult, TArg>(TArg arg)
+        {
+            var handlerType = typeof(TResult);
+
+            if (!_handlers.TryGetValue(handlerType, out var handler))
+            {
+                throw new ArgumentException(
+                    $"Not found handler for type {handlerType}");
+            }
+
+            if (handler is not IObjectHandler<TResult, TArg> typedHandler)
+            {
+                throw new InvalidOperationException(
+                    $"Handler for {handlerType} does not support search type {typeof(TArg)}");
+            }
+
+            return typedHandler.Remove(arg);
         }
 
         public ReadOnlySpan<T> GetAll<T>()

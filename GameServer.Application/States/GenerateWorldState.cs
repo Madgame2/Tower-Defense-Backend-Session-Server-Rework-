@@ -2,6 +2,7 @@
 using GameServer.Application.Resources.PrefabsRegesters;
 using GameServer.Application.Services.LightEnityesSpawner;
 using GameServer.Application.Services.StaticResources;
+using GameServer.Application.Session.Services.LigthEntityStashsProfider;
 using GameServer.Application.Session.Services.ObjectRegister;
 using GameServer.Application.Session.Services.ObjectRegister.Handlers;
 using GameServer.Application.Session.Services.ObjectRegister.Midleware;
@@ -11,6 +12,7 @@ using GameServer.Application.Session.Services.ReplicationService.Registry;
 using GameServer.Application.Session.Services.Repositories;
 using GameServer.Domain.ColliderSystem.Enum;
 using GameServer.Domain.Player;
+using GameServer.Domain.Services.EventQueue.EventQueueRegester.Interfaces;
 using GameServer.Domain.Services.StaticData;
 using GameServer.Domain.Sessions.Events;
 using GameServer.Domain.Sessions.Events.Stateshandler;
@@ -55,6 +57,7 @@ namespace GameServer.Application.Sessions.States
         private readonly IStaticResourceLoader _staticResourceLoader;
         private readonly ILoggerFactory _loggerFactory;
         private readonly ISessionStaticResources _sessionStaticResources;
+        private readonly IEventQueueRegistry _eventQueryRegester;
         private IChunkGeneratorFactory _chankGeneratorFactory;
         private ILandscapeGraphFactory _landscapeGraphFactory;
         private IBiomGraphFactory _biomGraphFactory;
@@ -71,7 +74,8 @@ namespace GameServer.Application.Sessions.States
             ILoggerFactory loggerFactory,
             IGameObjectSpawner gameObjectSpawner,
             ILightEntitySpawner lightEntitySpawner,
-            ISessionStaticResources sessionStaticResources)
+            ISessionStaticResources sessionStaticResources,
+            IEventQueueRegistry eventRegester)
         {
             _worldQueryService = worldQueryService;
             _chunksSettings = chunksSettings;
@@ -85,6 +89,7 @@ namespace GameServer.Application.Sessions.States
             _gameObjectSpawner = gameObjectSpawner;
             _lightEntitySpawner = lightEntitySpawner;
             _sessionStaticResources = sessionStaticResources;
+            _eventQueryRegester = eventRegester;
         }
 
         public override void Configure(StateEventHandler handlers)
@@ -116,6 +121,7 @@ namespace GameServer.Application.Sessions.States
             var playersSorage = new InMemmoryPlayerStorage();
             var indexStorage = new InMemmoryIndexStorage();
             var hitBoxRepository = new HitBoxRepository();
+            var stahesProfider = new StashsProfider();
 
 
             var services = new RoomServices()
@@ -123,6 +129,7 @@ namespace GameServer.Application.Sessions.States
                 .Add(chunkStorage)
                 .Add(playersSorage)
                 .Add(hitBoxRepository)
+                .Add(stahesProfider)
                 .Add(indexStorage);
 
             var pipeline = middlewareDescription.Build(services);
@@ -137,7 +144,8 @@ namespace GameServer.Application.Sessions.States
             {
                 new ChunkRegisterHandler(chunkStorage, indexStorage),
                 new PlayersRegisterHandler(playersSorage, replicationRegister),
-                new HitBoxRegesterHandler(hitBoxRepository)
+                new HitBoxRegesterHandler(hitBoxRepository),
+                new LightEntityHandler(stahesProfider),
             };
 
             var newWorldObject = new GameRoom(_chunksSettings,
@@ -150,7 +158,7 @@ namespace GameServer.Application.Sessions.States
                 objectRegister,
                 deffoutlObjectRegester,
                 replicationRegister,
-                playersSorage,chunkStorage, indexStorage, handlers);
+                playersSorage,chunkStorage, indexStorage, _eventQueryRegester, handlers);
             
             worldQueryService.GameRoom = newWorldObject;
 
@@ -158,9 +166,9 @@ namespace GameServer.Application.Sessions.States
             newWorldObject.AddIndex(treesIndex);
 
             CreateWorldGenerationRules(newWorldObject);
-            //await SpawnPlayers(ctx.OnlinePlayersIDs, newWorldObject);
 
             ctx.SetRoom(newWorldObject);
+            stahesProfider.Init(newWorldObject);
 
             await EnterSyncState(ctx);
         }

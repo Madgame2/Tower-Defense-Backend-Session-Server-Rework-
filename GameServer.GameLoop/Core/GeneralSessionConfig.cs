@@ -2,6 +2,7 @@
 using GameServer.GameLoop.Core.Systems;
 using GameServer.GameLoop.Core.Systems.GamePlay;
 using GameServer.GameLoop.Core.Systems.NetworkSystems;
+using GameServer.GameLoop.Core.Systems.NPC._TEMP;
 using GameServer.GameLoop.Core.Systems.Physical;
 using GameServer.GameLoop.Core.Systems.Projectiles;
 using GameServer.GameLoop.Core.Systems.Replication;
@@ -35,15 +36,22 @@ namespace GameServer.GameLoop.Core
             Register<HorizontalResolveSystem>();
             Register<PlayerMoveStateResolveSystem>();
 
+
+            Register<_TempNPCSpawnSystem>();
+
+
             Register<ProjectileMoveSystem>();
             Register<SyncProjectileRotationSystem>();
             Register<ProjectileHitDetectionSystem>();
 
+            Register<HitEventsDequeue>();
+            Register<DeathSystem>();
+
             Register<SaveEventsSystem>();
             Register<DeleteOldEventsSystem>();
 
-            RegisterNetwork<EntitystateBroadcastSystem>();
             RegisterNetwork<WorldReplicationBroadcastSystem>();
+            RegisterNetwork<EntitystateBroadcastSystem>();
             RegisterNetwork<StateBroadcastSystem>();
         }
     }

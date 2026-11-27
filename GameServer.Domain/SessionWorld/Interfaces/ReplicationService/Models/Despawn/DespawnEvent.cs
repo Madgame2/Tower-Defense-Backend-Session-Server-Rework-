@@ -9,7 +9,7 @@ namespace GameServer.Domain.SessionWorld.Interfaces.ReplicationService.Models.De
     {
         public const int ByteSize = 4;
 
-        public uint objectId;
+        public uint ObjectId;
 
         public int WriteTo(Span<byte> destination)
         {
@@ -17,7 +17,7 @@ namespace GameServer.Domain.SessionWorld.Interfaces.ReplicationService.Models.De
                 throw new ArgumentException("Destination buffer is too small.");
 
             BinaryPrimitives.WriteUInt32LittleEndian(
-                destination.Slice(0, 4), objectId);
+                destination.Slice(0, 4), ObjectId);
 
             return ByteSize;
         }

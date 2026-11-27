@@ -3,7 +3,7 @@ using EntityLib.Models;
 using GameServer.Domain.Player;
 using GameServer.Domain.SessionWorld;
 using GameServer.GameLoop.Core.Simultaion.Steps.Interfaces;
-using GameServer.СomponentsForLightweightEntities;
+using GameServer.СomponentsForLightweightEntities.Common;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -25,7 +25,7 @@ namespace GameServer.GameLoop.Core.Systems.Physical
             _physicalObjectsFilter = Filter.Create()
                 .With<PhysicalObjectTag>()
                 .With<VelocityComponent>()
-                .Create();
+                .Build();
 
             _velocityStash = world.GetStash<VelocityComponent>();
         }

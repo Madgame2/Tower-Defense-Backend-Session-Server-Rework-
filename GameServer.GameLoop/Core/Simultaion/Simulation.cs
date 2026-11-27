@@ -89,6 +89,8 @@ namespace GameServer.GameLoop.Core.Simultaion
 
                     try
                     {
+                        gameTicks++;
+
                         float deltaTime = (float)stopwatch.Elapsed.TotalSeconds;
                         stopwatch.Restart();
 
@@ -120,8 +122,6 @@ namespace GameServer.GameLoop.Core.Simultaion
                                     _simulatedWorld);
                             }
                         }
-
-                        gameTicks++;
                     }
                     finally
                     {
