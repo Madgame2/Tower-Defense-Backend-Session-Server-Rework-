@@ -90,10 +90,12 @@ namespace GameServer.Domain.SessionWorld.Services.WorldQuery
                     + fx * (h10 - h00)
                     + fz * (h01 - h00);
             }
-
-            calculatedHeight = h11
-                + (1.0f - fx) * (h01 - h11)
-                + (1.0f - fz) * (h10 - h11);
+            else
+            {
+                calculatedHeight = h11
+                    + (1.0f - fx) * (h01 - h11)
+                    + (1.0f - fz) * (h10 - h11);
+            }
 
             return calculatedHeight;
         }

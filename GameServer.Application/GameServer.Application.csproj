@@ -18,6 +18,7 @@
     <ProjectReference Include="..\GameServer.Domain\GameServer.Domain.csproj" />
     <ProjectReference Include="..\GameServer.GameLoop\GameServer.GameLoop.csproj" />
     <ProjectReference Include="..\GameServer.GameObjectComponents\GameServer.GameObjectComponentsAndServices.csproj" />
+    <ProjectReference Include="..\GameServer.Navigation\GameServer.Navigation.csproj" />
     <ProjectReference Include="..\GameServer.SearchComponents\GameServer.SearchComponents.csproj" />
     <ProjectReference Include="..\GameServer.СomponentsForLightweightEntities\GameServer.СomponentsForLightweightEntities.csproj" />
   </ItemGroup>

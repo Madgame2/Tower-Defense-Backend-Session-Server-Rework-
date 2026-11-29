@@ -1,14 +1,16 @@
 <Solution>
-  <Project Path="EntityLib/EntityLib.csproj" Id="56e6f748-ff8e-490e-8673-51109d8af85d" />
-  <Project Path="GameServer.Application/GameServer.Application.csproj" />
-  <Project Path="GameServer.Contracts/GameServer.Contracts.csproj" />
-  <Project Path="GameServer.Domain/GameServer.Domain.csproj" />
-  <Project Path="GameServer.GameDefinitions/GameServer.GameDefinitions.csproj" Id="e39cb0bd-7f0c-4ce8-81ff-1d7d3606e196" />
-  <Project Path="GameServer.GameLoop/GameServer.GameLoop.csproj" />
-  <Project Path="GameServer.GameObjectComponents/GameServer.GameObjectComponentsAndServices.csproj" Id="6ba5f670-8edc-4777-999c-b76145ae8206" />
-  <Project Path="GameServer.Infrastructure/GameServer.Infrastructure.csproj" />
-  <Project Path="GameServer.Profiling/GameServer.Profiling.csproj" Id="8b8d2529-b3b2-4ec0-9ad2-b95dfff9312b" />
-  <Project Path="GameServer.SearchComponents/GameServer.SearchComponents.csproj" Id="b86a927a-01a6-4970-b7c8-ca7e812546ae" />
-  <Project Path="GameServer.СomponentsForLightweightEntities/GameServer.СomponentsForLightweightEntities.csproj" Id="b79f9c56-63eb-455b-a7b9-ac47c8e54ccf" />
-  <Project Path="WebApplication1/GameServer.csproj" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/EntityLib/EntityLib.csproj" Id="56e6f748-ff8e-490e-8673-51109d8af85d" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.Application/GameServer.Application.csproj" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.Contracts/GameServer.Contracts.csproj" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.Domain/GameServer.Domain.csproj" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.GameDefinitions/GameServer.GameDefinitions.csproj" Id="e39cb0bd-7f0c-4ce8-81ff-1d7d3606e196" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.GameLoop/GameServer.GameLoop.csproj" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.GameObjectComponents/GameServer.GameObjectComponentsAndServices.csproj" Id="6ba5f670-8edc-4777-999c-b76145ae8206" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.Infrastructure/GameServer.Infrastructure.csproj" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.Navigation/GameServer.Navigation.csproj" Id="9749745c-e109-45d1-bcf5-541f003ab838" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.Profiling/GameServer.Profiling.csproj" Id="8b8d2529-b3b2-4ec0-9ad2-b95dfff9312b" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.SearchComponents/GameServer.SearchComponents.csproj" Id="b86a927a-01a6-4970-b7c8-ca7e812546ae" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/GameServer.СomponentsForLightweightEntities/GameServer.СomponentsForLightweightEntities.csproj" Id="b79f9c56-63eb-455b-a7b9-ac47c8e54ccf" />
+  <Project Path="E:/Projects/Games/TowerDefence_v2/TowerDefence-Backend/TD-SessionServer/WebApplication1/GameServer.csproj" />
+  <Project Path="GameServer.Tests/GameServer.Tests.csproj" />
 </Solution>

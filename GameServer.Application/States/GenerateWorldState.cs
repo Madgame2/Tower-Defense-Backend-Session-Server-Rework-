@@ -98,20 +98,18 @@ namespace GameServer.Application.Sessions.States
 
             handlers.Register<PlayerConnected>(async (ctx, evt) =>
             {
-                ////Console.WriteLine($"Player join {evt.UserId}");
+
             });
 
             handlers.Register<PlayerDisconnected>(async (ctx, evt) =>
             {
-                ////Console.WriteLine($"Player leave {evt.UserId}");
+
             });
         }
 
 
         public override async Task OnEnter(GameSession ctx)
         {
-            ////Console.WriteLine("ON GenerateWorld");
-
             var middlewareDescription = GameRoomMiddlewareConfig.Create();
 
             var router = new GeneralMathcRouter();
