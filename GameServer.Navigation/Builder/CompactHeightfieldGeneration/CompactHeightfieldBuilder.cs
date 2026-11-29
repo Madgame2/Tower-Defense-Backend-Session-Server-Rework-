@@ -96,6 +96,7 @@ namespace GameServer.Navigation.Builder.CompactHeightfieldGeneration
                     {
                         FloorHeight = floorHeight,
                         Clearance = clearance,
+                        SurfaceNormal = sourceSpan.SurfaceNormal,
                         AreaId = sourceSpan.AreaId
                     };
 

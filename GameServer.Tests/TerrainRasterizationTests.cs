@@ -318,6 +318,117 @@ namespace GameServer.Tests
             Assert.True(foundCapsuleSpan);
         }
 
+        [Fact]
+        public void Rasterize_FlatTerrain_ProducesUpwardNormal()
+        {
+            // Arrange
+            const int size = 1;
+
+            float[] heights =
+            {
+        0f, 0f,
+        0f, 0f
+    };
+
+            NavigationChunkData chunk = CreateChunk(size, heights);
+            VoxelizationSettings settings = new(1f, 0.1f);
+
+            // Act
+            using Heightfield result =
+                HeightfieldRasterizer.Rasterize(chunk, settings);
+
+            // Assert
+            Assert.Equal(1, result.SpanCount);
+
+            HeightfieldSpan span = result.Spans[0];
+
+            AssertNormal(
+                Vector3.UnitY,
+                span.SurfaceNormal);
+        }
+
+        [Fact]
+        public void Rasterize_SlopedTerrain_ProducesCorrectNormal()
+        {
+            // Arrange
+            const int size = 1;
+
+            float[] heights =
+            {
+        0f, 1f,
+        0f, 1f
+    };
+
+            NavigationChunkData chunk = CreateChunk(size, heights);
+            VoxelizationSettings settings = new(1f, 0.1f);
+
+            Vector3 expectedNormal = Vector3.Normalize(
+                new Vector3(-1f, 1f, 0f));
+
+            // Act
+            using Heightfield result =
+                HeightfieldRasterizer.Rasterize(chunk, settings);
+
+            // Assert
+            Assert.Equal(1, result.SpanCount);
+
+            HeightfieldSpan span = result.Spans[0];
+
+            AssertNormal(expectedNormal, span.SurfaceNormal);
+        }
+
+        [Fact]
+        public void Rasterize_TrianglesWithDifferentNormals_MergesWeightedNormals()
+        {
+            // Arrange
+            const int size = 1;
+
+            float[] heights =
+            {
+        0f, 1f,
+        0f, 2f
+    };
+
+            NavigationChunkData chunk = CreateChunk(size, heights);
+            VoxelizationSettings settings = new(1f, 0.1f);
+
+            Vector3 normalA = Vector3.Normalize(
+                new Vector3(-1f, 1f, 0f));
+
+            Vector3 normalB = Vector3.Normalize(
+                new Vector3(-2f, 1f, -1f));
+
+            Vector3 expectedNormal = Vector3.Normalize(
+                normalA + normalB);
+
+            // Act
+            using Heightfield result =
+                HeightfieldRasterizer.Rasterize(chunk, settings);
+
+            // Assert
+            Assert.Equal(1, result.SpanCount);
+
+            HeightfieldSpan span = result.Spans[0];
+
+            AssertNormal(expectedNormal, span.SurfaceNormal);
+        }
+
+
+        private static void AssertNormal(
+    Vector3 expected,
+    Vector3 actual,
+    float tolerance = 0.0001f)
+        {
+            Assert.InRange(
+                Vector3.Distance(expected, actual),
+                0f,
+                tolerance);
+
+            Assert.InRange(
+                actual.Length(),
+                1f - tolerance,
+                1f + tolerance);
+        }
 
         private static NavigationChunkData CreateChunk(
             int size,

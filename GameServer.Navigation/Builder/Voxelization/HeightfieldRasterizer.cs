@@ -223,7 +223,8 @@ namespace GameServer.Navigation.Builder.Voxelization
                         maxY,
                         heightfield.Origin.Y,
                         heightfield.CellHeight,
-                        areaId: NavigationArea.Null);
+                        areaId: NavigationArea.Null,
+                        surfaceNormal: Vector3.Zero);
 
                     int columnIndex = z * heightfield.Width + x;
 
@@ -325,6 +326,9 @@ namespace GameServer.Navigation.Builder.Voxelization
                         if (current.Span.Max > previous.Span.Max)
                             previous.Span.Max = current.Span.Max;
 
+                        // Объединяем вклад нормалей обоих треугольников.
+                        previous.Span.SurfaceNormal += current.Span.SurfaceNormal;
+
                         buffer.Items[mergedCount - 1] = previous;
                         continue;
                     }
@@ -358,7 +362,16 @@ namespace GameServer.Navigation.Builder.Voxelization
                 if (column.SpanCount == 0)
                     column.FirstSpan = outputIndex;
 
-                spans[outputIndex++] = current.Span;
+                HeightfieldSpan span = current.Span;
+
+                float lengthSquared = span.SurfaceNormal.LengthSquared();
+
+                if (lengthSquared > 0.00000001f)
+                {
+                    span.SurfaceNormal /= MathF.Sqrt(lengthSquared);
+                }
+
+                spans[outputIndex++] = span;
 
                 column.SpanCount++;
 
@@ -416,6 +429,23 @@ namespace GameServer.Navigation.Builder.Voxelization
             float bx, float by, float bz,
             float cx, float cy, float cz)
         {
+            Vector3 a = new(ax, ay, az);
+            Vector3 b = new(bx, by, bz);
+            Vector3 c = new(cx, cy, cz);
+
+            // Для текущего порядка вершин Terrain используем
+            // обратный порядок аргументов Cross, чтобы нормаль смотрела вверх.
+            Vector3 normal = Vector3.Cross(c - a, b - a);
+
+            float normalLengthSquared = normal.LengthSquared();
+
+            if (normalLengthSquared <= 0.00000001f)
+                return;
+
+            normal /= MathF.Sqrt(normalLengthSquared);
+
+
+
             float minX = MathF.Min(ax, MathF.Min(bx, cx));
             float maxX = MathF.Max(ax, MathF.Max(bx, cx));
 
@@ -480,12 +510,15 @@ namespace GameServer.Navigation.Builder.Voxelization
                         maxY = MathF.Max(maxY, y);
                     }
 
+                    Vector3 normalContribution = normal * area;
+
                     HeightfieldSpan span = CreateSpan(
                         minY,
                         maxY,
                         heightfield.Origin.Y,
                         heightfield.CellHeight,
-                        areaId: NavigationArea.Ground);
+                        areaId: NavigationArea.Ground,
+                        surfaceNormal: normalContribution);
 
                     int columnIndex = z * heightfield.Width + x;
 
@@ -586,20 +619,13 @@ namespace GameServer.Navigation.Builder.Voxelization
     float maxY,
     float originY,
     float cellHeight,
-    byte areaId)
+    byte areaId,
+    Vector3 surfaceNormal)
         {
             float minVoxel = (minY - originY) / cellHeight;
             float maxVoxel = (maxY - originY) / cellHeight;
 
-    //        Console.WriteLine(
-    //$"minY={minY}, maxY={maxY}, originY={originY}, " +
-    //$"cellHeight={cellHeight}, minVoxel={minVoxel:R}, " +
-    //$"maxVoxel={maxVoxel:R}");
 
-    //        Console.WriteLine(
-    //$"minY={minY:R}, maxY={maxY:R}, " +
-    //$"originY={originY:R}, " +
-    //$"minVoxel={minVoxel:R}, maxVoxel={maxVoxel:R}");
 
             int min = (int)MathF.Floor(minVoxel + 0.00001f);
             int max = (int)MathF.Ceiling(maxVoxel - 0.00001f);
@@ -615,7 +641,8 @@ namespace GameServer.Navigation.Builder.Voxelization
             {
                 Min = (ushort)min,
                 Max = (ushort)max,
-                AreaId = areaId
+                AreaId = areaId,
+                SurfaceNormal = surfaceNormal
             };
         }
 

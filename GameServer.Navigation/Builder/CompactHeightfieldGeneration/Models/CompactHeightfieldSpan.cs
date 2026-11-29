@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Text;
 
 namespace GameServer.Navigation.Builder.CompactHeightfieldGeneration.Models
@@ -11,6 +12,8 @@ namespace GameServer.Navigation.Builder.CompactHeightfieldGeneration.Models
 
         // Высота свободного пространства над поверхностью.
         public ushort Clearance;
+
+        public Vector3 SurfaceNormal;
 
         // Тип поверхности.
         public byte AreaId;

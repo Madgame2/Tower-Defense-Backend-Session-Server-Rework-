@@ -270,6 +270,55 @@ namespace GameServer.Tests
                 () => CompactHeightfieldBuilder.Build(null));
         }
 
+        [Fact]
+        public void Build_GroundSpan_PreservesSurfaceNormal()
+        {
+            // Arrange
+            Vector3 expectedNormal = Vector3.Normalize(
+                new Vector3(-1f, 1f, 0f));
+
+            // Здесь используем существующий CreateHeightfield,
+            // но создаём HeightfieldSpan с SurfaceNormal.
+            using Heightfield source = CreateHeightfield(
+                new[]
+                {
+            new HeightfieldSpan
+            {
+                Min = 0,
+                Max = 10,
+                AreaId = GroundArea,
+                SurfaceNormal = expectedNormal
+            }
+                });
+
+            // Act
+            using CompactHeightfield result =
+                CompactHeightfieldBuilder.Build(source);
+
+            // Assert
+            Assert.Equal(1, result.SpanCount);
+
+            AssertNormal(
+                expectedNormal,
+                result.Spans[0].SurfaceNormal);
+        }
+
+        private static void AssertNormal(
+    Vector3 expected,
+    Vector3 actual,
+    float tolerance = 0.0001f)
+        {
+            Assert.InRange(
+                Vector3.Distance(expected, actual),
+                0f,
+                tolerance);
+
+            Assert.InRange(
+                actual.Length(),
+                1f - tolerance,
+                1f + tolerance);
+        }
+
         private static HeightfieldSpan CreateSpan(
             ushort min,
             ushort max,
