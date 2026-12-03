@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Folder Include="Builder\CountourGeneration\Approximation\Planer\" />
     <Folder Include="Core\NavigationWorld\Interfaces\" />
   </ItemGroup>
 

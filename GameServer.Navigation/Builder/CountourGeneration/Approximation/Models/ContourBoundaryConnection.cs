@@ -1,0 +1,16 @@
+﻿using GameServer.Navigation.Builder.Connectivity.Meta;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace GameServer.Navigation.Builder.CountourGeneration.Approximation.Models
+{
+    internal struct ContourBoundaryConnection
+    {
+        public int FaceA;
+        public int FaceB;
+
+        public ushort SharedClearance;
+        public NavigationDirection DirectionFromA;
+    }
+}
