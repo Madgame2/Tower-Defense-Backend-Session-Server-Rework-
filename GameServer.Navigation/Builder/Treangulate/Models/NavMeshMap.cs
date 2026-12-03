@@ -1,4 +1,5 @@
 ﻿using GameServer.Navigation.Builder.CountourGeneration.Tracer.Models;
+using GameServer.Navigation.NavMesh.Data;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
@@ -17,6 +18,32 @@ namespace GameServer.Navigation.Builder.Treangulate.Models
         public int TriangleCount;
         public int RegionCount;
         public int ConnectionCount;
+
+        public NavMeshData DetachData()
+        {
+            var data = new NavMeshData(
+                Vertices,
+                Triangles,
+                Regions,
+                Connections,
+                VertexCount,
+                TriangleCount,
+                RegionCount,
+                ConnectionCount);
+
+            // Передаём владение массивами.
+            Vertices = null;
+            Triangles = null;
+            Regions = null;
+            Connections = null;
+
+            VertexCount = 0;
+            TriangleCount = 0;
+            RegionCount = 0;
+            ConnectionCount = 0;
+
+            return data;
+        }
 
         public void Dispose()
         {

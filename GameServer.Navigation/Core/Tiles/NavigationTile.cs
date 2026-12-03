@@ -1,5 +1,6 @@
 ﻿using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavMesh;
+using GameServer.Navigation.NavMesh.Data;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
