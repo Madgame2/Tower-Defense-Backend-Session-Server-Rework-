@@ -20,7 +20,7 @@ namespace GameServer.Infrastructure.Networking
             _serializer = serializer;
         }
 
-        public void SendToPlayer<T>(string userId, T message, MessageFormat messageFormat) where T : IServerMessage
+        public void SendToPlayer<T>(string userId, T message, MessageFormat messageFormat) where T : INekworkPacket
         {
             if (!_clientsStorage.TryGet(userId, out var connection)) return;
 
@@ -43,7 +43,7 @@ namespace GameServer.Infrastructure.Networking
             }
         }
 
-        public void SendToPlayer<T>(ClientConnection clientObject, T message, MessageFormat messageFormat) where T : IServerMessage
+        public void SendToPlayer<T>(ClientConnection clientObject, T message, MessageFormat messageFormat) where T : INekworkPacket
         {
             var (buffer, length) = _serializer.SerializePooled(message, messageFormat);
 

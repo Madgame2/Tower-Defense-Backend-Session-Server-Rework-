@@ -5,7 +5,7 @@ using System.Text;
 
 namespace GameServer.Contracts.interfaces
 {
-    public interface IServerMessage
+    public interface IServerMessage : INekworkPacket
     {
         ServerAction Action { get; }
     }

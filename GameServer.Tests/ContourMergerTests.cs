@@ -2,16 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Xunit;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration;
-using GameServer.Navigation.Builder.CountourGeneration;
-using GameServer.Navigation.Builder.CountourGeneration.Merge;
-using GameServer.Navigation.Builder.CountourGeneration.Merge.Models;
-using GameServer.Navigation.Builder.Connectivity.models;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration.Models;
-using GameServer.Navigation.Builder.Regions.Models;
-using GameServer.Navigation.Builder.Connectivity.Meta;
-using GameServer.Navigation.Builder.CountourGeneration.Raw;
-using GameServer.Navigation.Builder.CountourGeneration.Raw.Models;
+using GameServer.Navigation.Builder.Staps.Regions.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Merge;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Raw;
+using GameServer.Navigation.Builder.Staps.Connectivity.Meta;
+using GameServer.Navigation.Builder.Staps.Connectivity.models;
+using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Merge.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Raw.Models;
 
 namespace GameServer.Tests.Navigation.CountourGeneration.Merge;
 
@@ -177,7 +175,7 @@ public sealed class ContourMergerTests
             connectionOffsets: new[] { 0, 0, 0 },
             connections: Array.Empty<CompactHeightfieldConnection>());
 
-        RegionSet regions = CreateRegionSet(1, new[] { 0, 0 });
+        RegionSet regions = CreateRegionSet(1, new[] { 1, 1 });
 
         using MergedContoursMap result = BuildMerged(field, regions);
 
@@ -214,7 +212,7 @@ public sealed class ContourMergerTests
                 Link(0, NavigationDirection.West)
             });
 
-        RegionSet regions = CreateRegionSet(2, new[] { 0, 0, 1 });
+        RegionSet regions = CreateRegionSet(2, new[] { 1, 1, 2 });
 
         using MergedContoursMap result = BuildMerged(field, regions);
 
@@ -269,7 +267,7 @@ public sealed class ContourMergerTests
         // Один RegionId намеренно используется для двух несвязанных
         // вертикальных компонентов. Они должны объединяться только внутри
         // своих этажей, но не друг с другом.
-        RegionSet regions = CreateRegionSet(1, new[] { 0, 0, 0, 0 });
+        RegionSet regions = CreateRegionSet(1, new[] { 1, 1, 1, 1 });
 
         using MergedContoursMap result = BuildMerged(field, regions);
 
@@ -386,18 +384,24 @@ public sealed class ContourMergerTests
         {
             for (int z = 0; z < depth; z++)
             {
-                int columnIndex = x * depth + z;
+                int columnIndex = z * width + x;
                 int firstSpan = spans.Count;
 
                 if (occupied[z, x])
                 {
-                    int regionId = regionsByColumn[columnIndex];
-                    if (regionId < 0 || regionId >= regionCount)
+                    int regionIndex = regionsByColumn[columnIndex];
+
+                    if (regionIndex < -1 || regionIndex >= regionCount)
                         throw new ArgumentOutOfRangeException(nameof(regionsByColumn));
 
                     cellToSpan[columnIndex] = spans.Count;
                     spans.Add(GroundSpan(0));
-                    spanRegionIds.Add(regionId);
+
+                    // Индекс региона -> RegionId:
+                    // -1 -> 0 (NoRegion)
+                    //  0 -> 1 (первый регион)
+                    //  1 -> 2 (второй регион)
+                    spanRegionIds.Add(regionIndex + 1);
                 }
 
                 columns[columnIndex] = new CompactHeightfieldColumn
@@ -418,14 +422,15 @@ public sealed class ContourMergerTests
             {
                 for (int z = 0; z < depth; z++)
                 {
-                    int columnIndex = x * depth + z;
+                    int columnIndex = z * width + x;
                     int currentSpan = cellToSpan[columnIndex];
                     if (currentSpan < 0)
                         continue;
 
                     if (x + 1 < width)
                     {
-                        int neighbourSpan = cellToSpan[(x + 1) * depth + z];
+                        int neighbourColumnIndex = z * width + (x + 1);
+                        int neighbourSpan = cellToSpan[neighbourColumnIndex];
                         if (neighbourSpan >= 0)
                         {
                             AddLink(connectionsBySpan, currentSpan, neighbourSpan, NavigationDirection.East);
@@ -435,7 +440,8 @@ public sealed class ContourMergerTests
 
                     if (z + 1 < depth)
                     {
-                        int neighbourSpan = cellToSpan[x * depth + z + 1];
+                        int neighbourColumnIndex = (z + 1) * width + x;
+                        int neighbourSpan = cellToSpan[neighbourColumnIndex];
                         if (neighbourSpan >= 0)
                         {
                             AddLink(connectionsBySpan, currentSpan, neighbourSpan, NavigationDirection.North);

@@ -1,14 +1,19 @@
+using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration.Models;
+using GameServer.Navigation.Builder.Staps.Connectivity.Meta;
+using GameServer.Navigation.Builder.Staps.Connectivity.models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Merge.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Models.Meta;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Meta;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Models;
+using GameServer.Navigation.Builder.Staps.Regions.Models;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Numerics;
 using Xunit;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration;
-using GameServer.Navigation.Builder.CountourGeneration;
-using GameServer.Navigation.Builder.Connectivity.models;
-using GameServer.Navigation.Builder.Regions.Models;
-using GameServer.Navigation.Builder.CountourGeneration.Models;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration.Models;
-using GameServer.Navigation.Builder.Connectivity.Meta;
 
 namespace GameServer.Tests.Navigation.CountourGeneration;
 
@@ -18,598 +23,475 @@ namespace GameServer.Tests.Navigation.CountourGeneration;
 /// Входные ConnectedHeightfield и RegionSet собираются вручную,
 /// чтобы тестировать именно генерацию контуров, не повторяя предыдущие этапы.
 /// </summary>
-public sealed class CountourGeneratorTests
+public sealed class ContourTracerTests
 {
     [Fact]
-    public void Build_SingleCell_CreatesOneClosedOuterContour()
+    public void Build_SingleCounterClockwiseLoop_CreatesOneOuterContour()
     {
-        (ConnectedHeightfield field, RegionSet regions) = CreateFlatGrid(
-            occupied: new[,] { { true } },
-            regionCount: 1,
-            regionByCell: new[] { 0 });
+        using MergedContoursMap merged = CreateMap(
+            new[] { Square(0, 0, 2) });
 
-        using ContoursMap result = CountourGenerator.Build(field, regions);
+        using TracedContoursMap result = ContourTracer.Build(merged);
 
         Assert.Equal(1, result.RegionCount);
         Assert.Equal(1, result.ContourCount);
         Assert.Equal(4, result.VertexCount);
 
-        int contourIndex = GetSingleContourIndex(result, regionId: 0);
-        AssertContourBounds(
+        TracedRegionRange region = result.Regions[0];
+        Assert.Equal(0, region.FirstContour);
+        Assert.Equal(1, region.ContourCount);
+
+        TracedContourRange contour = result.Contours[region.FirstContour];
+        Assert.Equal(0, contour.FirstVertex);
+        Assert.Equal(4, contour.VertexCount);
+        Assert.Equal(TracedContourType.Outer, contour.Type);
+
+        AssertContourVertices(
             result,
-            contourIndex,
-            minX: 0f,
-            maxX: 1f,
-            minZ: 0f,
-            maxZ: 1f,
-            expectedY: 0f);
+            contour,
+            new GridPoint(0, 0),
+            new GridPoint(2, 0),
+            new GridPoint(2, 2),
+            new GridPoint(0, 2));
     }
 
     [Fact]
-    public void Build_TwoAdjacentCellsInSameRegion_RemovesInternalEdge()
+    public void Build_ClockwiseLoop_ClassifiesContourAsHole()
     {
-        (ConnectedHeightfield field, RegionSet regions) = CreateFlatGrid(
-            occupied: new[,] { { true, true } },
-            regionCount: 1,
-            regionByCell: new[] { 0, 0 });
-
-        using ContoursMap result = CountourGenerator.Build(field, regions);
-
-        Assert.Equal(1, result.RegionCount);
-        Assert.Equal(1, result.ContourCount);
-        Assert.Equal(4, result.VertexCount);
-
-        int contourIndex = GetSingleContourIndex(result, regionId: 0);
-        AssertContourBounds(
-            result,
-            contourIndex,
-            minX: 0f,
-            maxX: 2f,
-            minZ: 0f,
-            maxZ: 1f,
-            expectedY: 0f);
-    }
-
-    [Fact]
-    public void Build_TwoAdjacentRegions_ProducesSeparateContours()
-    {
-        (ConnectedHeightfield field, RegionSet regions) = CreateFlatGrid(
-            occupied: new[,] { { true, true } },
-            regionCount: 2,
-            regionByCell: new[] { 0, 1 });
-
-        using ContoursMap result = CountourGenerator.Build(field, regions);
-
-        Assert.Equal(2, result.RegionCount);
-        Assert.Equal(2, result.ContourCount);
-        Assert.Equal(8, result.VertexCount);
-
-        int leftContour = GetSingleContourIndex(result, regionId: 0);
-        int rightContour = GetSingleContourIndex(result, regionId: 1);
-
-        AssertContourBounds(
-            result,
-            leftContour,
-            minX: 0f,
-            maxX: 1f,
-            minZ: 0f,
-            maxZ: 1f,
-            expectedY: 0f);
-
-        AssertContourBounds(
-            result,
-            rightContour,
-            minX: 1f,
-            maxX: 2f,
-            minZ: 0f,
-            maxZ: 1f,
-            expectedY: 0f);
-    }
-
-    [Fact]
-    public void Build_NeighborColumnContainsTwoFloors_ConnectsOnlyMatchingFloor()
-    {
-        // Левая колонка: один этаж на FloorHeight=10.
-        // Правая колонка: два этажа на FloorHeight=10 и FloorHeight=60.
-        // Связь есть только между нижними поверхностями (Span 0 <-> Span 1).
-        ConnectedHeightfield field = CreateConnectedField(
-            width: 2,
-            depth: 1,
-            columns: new[]
-            {
-                new CompactHeightfieldColumn { FirstSpan = 0, SpanCount = 1 },
-                new CompactHeightfieldColumn { FirstSpan = 1, SpanCount = 2 }
-            },
-            spans: new[]
-            {
-                GroundSpan(10),
-                GroundSpan(10),
-                GroundSpan(60)
-            },
-            connectionOffsets: new[] { 0, 1, 2, 2 },
-            connections: new[]
-            {
-                Link(targetSpanIndex: 1, direction: NavigationDirection.East),
-                Link(targetSpanIndex: 0, direction: NavigationDirection.West)
-            });
-
-        RegionSet regions = CreateRegionSet(
-            regionCount: 2,
-            spanRegionIds: new[] { 0, 0, 1 });
-
-        using ContoursMap result = CountourGenerator.Build(field, regions);
-
-        Assert.Equal(2, result.RegionCount);
-        Assert.Equal(2, result.ContourCount);
-        Assert.Equal(8, result.VertexCount);
-
-        int lowerContour = GetSingleContourIndex(result, regionId: 0);
-        int upperContour = GetSingleContourIndex(result, regionId: 1);
-
-        // Нижняя поверхность объединяет обе колонки.
-        AssertContourBounds(
-            result,
-            lowerContour,
-            minX: 0f,
-            maxX: 2f,
-            minZ: 0f,
-            maxZ: 1f,
-            expectedY: 1f);
-
-        // Верхняя поверхность остаётся отдельной: соседнего этажа
-        // на той же высоте слева нет, и физической связи с ним тоже нет.
-        AssertContourBounds(
-            result,
-            upperContour,
-            minX: 1f,
-            maxX: 2f,
-            minZ: 0f,
-            maxZ: 1f,
-            expectedY: 6f);
-    }
-
-    [Fact]
-    public void Build_BothNeighborColumnsContainTwoFloors_DoesNotCrossConnectFloors()
-    {
-        // В каждой колонке два этажа.
-        // Нижние Span соединены только с нижними, верхние — только с верхними.
-        ConnectedHeightfield field = CreateConnectedField(
-            width: 2,
-            depth: 1,
-            columns: new[]
-            {
-                new CompactHeightfieldColumn { FirstSpan = 0, SpanCount = 2 },
-                new CompactHeightfieldColumn { FirstSpan = 2, SpanCount = 2 }
-            },
-            spans: new[]
-            {
-                GroundSpan(10), // 0: левый нижний
-                GroundSpan(60), // 1: левый верхний
-                GroundSpan(10), // 2: правый нижний
-                GroundSpan(60)  // 3: правый верхний
-            },
-            connectionOffsets: new[] { 0, 1, 2, 3, 4 },
-            connections: new[]
-            {
-                Link(targetSpanIndex: 2, direction: NavigationDirection.East),
-                Link(targetSpanIndex: 3, direction: NavigationDirection.East),
-                Link(targetSpanIndex: 0, direction: NavigationDirection.West),
-                Link(targetSpanIndex: 1, NavigationDirection.West)
-            });
-
-        RegionSet regions = CreateRegionSet(
-            regionCount: 2,
-            spanRegionIds: new[] { 0, 1, 0, 1 });
-
-        using ContoursMap result = CountourGenerator.Build(field, regions);
-
-        Assert.Equal(2, result.RegionCount);
-        Assert.Equal(2, result.ContourCount);
-        Assert.Equal(8, result.VertexCount);
-
-        int lowerContour = GetSingleContourIndex(result, regionId: 0);
-        int upperContour = GetSingleContourIndex(result, regionId: 1);
-
-        AssertContourBounds(
-            result,
-            lowerContour,
-            minX: 0f,
-            maxX: 2f,
-            minZ: 0f,
-            maxZ: 1f,
-            expectedY: 1f);
-
-        AssertContourBounds(
-            result,
-            upperContour,
-            minX: 0f,
-            maxX: 2f,
-            minZ: 0f,
-            maxZ: 1f,
-            expectedY: 6f);
-    }
-
-    [Fact]
-    public void Build_RingOfCells_ProducesOuterContourAndHole()
-    {
-        // 3x3 поверхность с пустой центральной колонкой.
-        // Все восемь поверхностей принадлежат одному региону.
-        (ConnectedHeightfield field, RegionSet regions) = CreateFlatGrid(
-            occupied: new[,]
-            {
-                { true,  true,  true  },
-                { true,  false, true  },
-                { true,  true,  true  }
-            },
-            regionCount: 1,
-            regionByCell: new[]
-            {
-                0, 0, 0,
-                0, -1, 0,
-                0, 0, 0
-            });
-
-        using ContoursMap result = CountourGenerator.Build(field, regions);
-
-        Assert.Equal(1, result.RegionCount);
-        Assert.Equal(2, result.ContourCount);
-        Assert.Equal(8, result.VertexCount);
-
-        int outerCount = 0;
-        int holeCount = 0;
-
-        var region = result.Regions[0];
-        for (int i = 0; i < region.ContourCount; i++)
+        GridPoint[] clockwise =
         {
-            var contour = result.Contours[region.FirstContour + i];
+            new(0, 0),
+            new(0, 2),
+            new(2, 2),
+            new(2, 0)
+        };
 
-            if (contour.Type.ToString() == "Outer")
+        using MergedContoursMap merged = CreateMap(new[] { clockwise });
+        using TracedContoursMap result = ContourTracer.Build(merged);
+
+        Assert.Equal(1, result.ContourCount);
+        Assert.Equal(4, result.VertexCount);
+        Assert.Equal(TracedContourType.Hole, result.Contours[0].Type);
+    }
+
+    [Fact]
+    public void Build_TwoDisjointLoopsInSameRegion_CreatesTwoContours()
+    {
+        using MergedContoursMap merged = CreateMap(
+            new[]
             {
-                outerCount++;
-                AssertContourBounds(
-                    result,
-                    region.FirstContour + i,
-                    minX: 0f,
-                    maxX: 3f,
-                    minZ: 0f,
-                    maxZ: 3f,
-                    expectedY: 0f);
-            }
-            else if (contour.Type.ToString() == "Hole")
-            {
-                holeCount++;
-                AssertContourBounds(
-                    result,
-                    region.FirstContour + i,
-                    minX: 1f,
-                    maxX: 2f,
-                    minZ: 1f,
-                    maxZ: 2f,
-                    expectedY: 0f);
-            }
+                Square(0, 0, 2),
+                Square(5, 0, 2)
+            });
+
+        using TracedContoursMap result = ContourTracer.Build(merged);
+
+        Assert.Equal(2, result.ContourCount);
+        Assert.Equal(8, result.VertexCount);
+        Assert.Equal(2, result.Regions[0].ContourCount);
+
+        TracedContourRange first = result.Contours[0];
+        TracedContourRange second = result.Contours[1];
+
+        Assert.Equal(0, first.FirstVertex);
+        Assert.Equal(4, first.VertexCount);
+        Assert.Equal(4, second.FirstVertex);
+        Assert.Equal(4, second.VertexCount);
+        Assert.Equal(TracedContourType.Outer, first.Type);
+        Assert.Equal(TracedContourType.Outer, second.Type);
+
+        AssertContourVertices(
+            result,
+            first,
+            new GridPoint(0, 0),
+            new GridPoint(2, 0),
+            new GridPoint(2, 2),
+            new GridPoint(0, 2));
+
+        AssertContourVertices(
+            result,
+            second,
+            new GridPoint(5, 0),
+            new GridPoint(7, 0),
+            new GridPoint(7, 2),
+            new GridPoint(5, 2));
+    }
+
+    [Fact]
+    public void Build_OuterAndInnerLoops_ClassifiesBothContourTypes()
+    {
+        GridPoint[] outer = Square(0, 0, 6);
+        GridPoint[] innerClockwise =
+        {
+            new(2, 2),
+            new(2, 4),
+            new(4, 4),
+            new(4, 2)
+        };
+
+        using MergedContoursMap merged = CreateMap(
+            new[] { outer, innerClockwise });
+        using TracedContoursMap result = ContourTracer.Build(merged);
+
+        Assert.Equal(2, result.ContourCount);
+        Assert.Equal(8, result.VertexCount);
+        Assert.Equal(TracedContourType.Outer, result.Contours[0].Type);
+        Assert.Equal(TracedContourType.Hole, result.Contours[1].Type);
+        Assert.Equal(4, result.Contours[0].VertexCount);
+        Assert.Equal(4, result.Contours[1].VertexCount);
+    }
+
+    [Fact]
+    public void Build_MultipleRegions_WritesContourAndVertexRangesCorrectly()
+    {
+        // В регионе 0 два контура, регион 1 пустой, регион 2 один контур.
+        using MergedContoursMap merged = CreateMap(
+            new[] { Square(0, 0, 1), Square(3, 0, 1) },
+            Array.Empty<GridPoint[]>(),
+            new[] { Square(6, 0, 1) });
+
+        using TracedContoursMap result = ContourTracer.Build(merged);
+
+        Assert.Equal(3, result.RegionCount);
+        Assert.Equal(3, result.ContourCount);
+        Assert.Equal(12, result.VertexCount);
+
+        Assert.Equal(0, result.Regions[0].FirstContour);
+        Assert.Equal(2, result.Regions[0].ContourCount);
+
+        Assert.Equal(2, result.Regions[1].FirstContour);
+        Assert.Equal(0, result.Regions[1].ContourCount);
+
+        Assert.Equal(2, result.Regions[2].FirstContour);
+        Assert.Equal(1, result.Regions[2].ContourCount);
+
+        Assert.Equal(0, result.Contours[0].FirstVertex);
+        Assert.Equal(4, result.Contours[1].FirstVertex);
+        Assert.Equal(8, result.Contours[2].FirstVertex);
+
+        AssertContourVertices(
+            result,
+            result.Contours[2],
+            new GridPoint(6, 0),
+            new GridPoint(7, 0),
+            new GridPoint(7, 1),
+            new GridPoint(6, 1));
+    }
+
+    [Fact]
+    public void Build_EmptyRegions_ReturnsEmptyContourMap()
+    {
+        using MergedContoursMap merged = CreateMap(
+            Array.Empty<GridPoint[]>(),
+            Array.Empty<GridPoint[]>());
+
+        using TracedContoursMap result = ContourTracer.Build(merged);
+
+        Assert.Equal(2, result.RegionCount);
+        Assert.Equal(0, result.ContourCount);
+        Assert.Equal(0, result.VertexCount);
+        Assert.Equal(0, result.Regions[0].ContourCount);
+        Assert.Equal(0, result.Regions[1].ContourCount);
+    }
+
+    [Fact]
+    public void Build_PreservesEdgeMetadataInTracedOrder()
+    {
+        using MergedContoursMap merged = CreateMap(
+            new[] { Square(0, 0, 2) });
+
+        using TracedContoursMap result = ContourTracer.Build(merged);
+
+        TracedContourRange contour = result.Contours[0];
+        Assert.Equal(4, contour.VertexCount);
+
+        for (int i = 0; i < contour.VertexCount; i++)
+        {
+            TracedContourEdge edge = result.Edges[contour.FirstVertex + i];
+            Assert.Equal(100 + i, edge.SourceSpanIndex);
+            Assert.Equal(GetSideForEdge(i), edge.Side);
         }
-
-        Assert.Equal(1, outerCount);
-        Assert.Equal(1, holeCount);
     }
 
     [Fact]
-    public void Build_NonSquareGrid_UsesCorrectRowMajorColumnIndices()
+    public void Build_RejectsMultipleOutgoingConnectionsFromOneVertex()
     {
-        // Входные колонки хранятся в row-major порядке:
-        // columnIndex = z * Width + x.
-        // Прямоугольная сетка нужна, чтобы выявить случайное транспонирование.
-        (ConnectedHeightfield field, RegionSet regions) = CreateFlatGrid(
-            occupied: new[,]
-            {
-                { true, true },
-                { true, true },
-                { true, true }
-            },
-            regionCount: 1,
-            regionByCell: new[] { 0, 0, 0, 0, 0, 0 });
+        GridPoint[] vertices = Square(0, 0, 2);
+        (int Start, int End)[] edges =
+        {
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (0, 2)
+        };
 
-        using ContoursMap result = CountourGenerator.Build(field, regions);
+        using MergedContoursMap merged = CreateSingleRegionMap(vertices, edges);
 
-        Assert.Equal(1, result.RegionCount);
-        Assert.Equal(1, result.ContourCount);
-        Assert.Equal(4, result.VertexCount);
+        InvalidOperationException exception =
+            Assert.Throws<InvalidOperationException>(() => ContourTracer.Build(merged));
 
-        int contourIndex = GetSingleContourIndex(result, regionId: 0);
-        AssertContourBounds(
-            result,
-            contourIndex,
-            minX: 0f,
-            maxX: 2f,
-            minZ: 0f,
-            maxZ: 3f,
-            expectedY: 0f);
+        Assert.Contains("multiple outgoing connections", exception.Message);
     }
 
-    private static (ConnectedHeightfield Field, RegionSet Regions) CreateFlatGrid(
-        bool[,] occupied,
-        int regionCount,
-        int[] regionByCell)
+    [Fact]
+    public void Build_RejectsMultipleIncomingConnectionsToOneVertex()
     {
-        int depth = occupied.GetLength(0);
-        int width = occupied.GetLength(1);
-        int cellCount = width * depth;
-
-        if (regionByCell == null || regionByCell.Length != cellCount)
-            throw new ArgumentException("regionByCell must contain one entry per grid cell.", nameof(regionByCell));
-
-        CompactHeightfieldColumn[] columns = new CompactHeightfieldColumn[cellCount];
-        int[] cellToSpan = new int[cellCount];
-        Array.Fill(cellToSpan, -1);
-
-        List<ConnectedHeightfieldSpan> spans = new();
-        int[] spanRegionIdsBuffer = new int[cellCount];
-
-        for (int z = 0; z < depth; z++)
+        GridPoint[] vertices =
         {
-            for (int x = 0; x < width; x++)
-            {
-                int cellIndex = GetColumnIndex(x,z,depth);
-                int firstSpan = spans.Count;
-
-                if (occupied[z, x])
-                {
-                    if (regionByCell[cellIndex] < 0 || regionByCell[cellIndex] >= regionCount)
-                        throw new ArgumentOutOfRangeException(nameof(regionByCell));
-
-                    cellToSpan[cellIndex] = spans.Count;
-                    spanRegionIdsBuffer[spans.Count] = regionByCell[cellIndex];
-                    spans.Add(GroundSpan(0));
-                }
-
-                columns[cellIndex] = new CompactHeightfieldColumn
-                {
-                    FirstSpan = firstSpan,
-                    SpanCount = occupied[z, x] ? 1 : 0
-                };
-            }
-        }
-
-        List<CompactHeightfieldConnection>[] connectionsBySpan =
-            new List<CompactHeightfieldConnection>[spans.Count];
-
-        for (int i = 0; i < connectionsBySpan.Length; i++)
-            connectionsBySpan[i] = new List<CompactHeightfieldConnection>();
-
-        // Создаём направленные связи в обе стороны для каждой соседней пары.
-        for (int z = 0; z < depth; z++)
+            new(0, 0), new(2, 0), new(2, 2), new(0, 2), new(5, 5)
+        };
+        (int Start, int End)[] edges =
         {
-            for (int x = 0; x < width; x++)
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 0)
+        };
+
+        using MergedContoursMap merged = CreateSingleRegionMap(vertices, edges);
+
+        InvalidOperationException exception =
+            Assert.Throws<InvalidOperationException>(() => ContourTracer.Build(merged));
+
+        Assert.Contains("multiple incoming connections", exception.Message);
+    }
+
+    [Fact]
+    public void Build_RejectsVertexWithoutOutgoingConnection()
+    {
+        GridPoint[] vertices =
+        {
+            new(0, 0), new(2, 0), new(2, 2), new(0, 2), new(5, 5)
+        };
+        (int Start, int End)[] edges =
+        {
+            (0, 1), (1, 2), (2, 3), (3, 0)
+        };
+
+        using MergedContoursMap merged = CreateSingleRegionMap(vertices, edges);
+
+        InvalidOperationException exception =
+            Assert.Throws<InvalidOperationException>(() => ContourTracer.Build(merged));
+
+        Assert.Contains("no outgoing connection", exception.Message);
+    }
+
+    [Fact]
+    public void Build_RejectsContourWithFewerThanThreeEdges()
+    {
+        GridPoint[] vertices = { new(0, 0), new(1, 0) };
+        (int Start, int End)[] edges = { (0, 1), (1, 0) };
+
+        using MergedContoursMap merged = CreateSingleRegionMap(vertices, edges);
+
+        InvalidOperationException exception =
+            Assert.Throws<InvalidOperationException>(() => ContourTracer.Build(merged));
+
+        Assert.Contains("at least three vertices", exception.Message);
+    }
+
+    [Fact]
+    public void Build_RejectsContourWithZeroSignedArea()
+    {
+        GridPoint[] vertices =
+        {
+            new(0, 0),
+            new(1, 0),
+            new(2, 0)
+        };
+        (int Start, int End)[] edges = { (0, 1), (1, 2), (2, 0) };
+
+        using MergedContoursMap merged = CreateSingleRegionMap(vertices, edges);
+
+        InvalidOperationException exception =
+            Assert.Throws<InvalidOperationException>(() => ContourTracer.Build(merged));
+
+        Assert.Contains("zero signed area", exception.Message);
+    }
+
+    [Fact]
+    public void Build_RejectsConnectionReferencingVertexOutsideItsRegion()
+    {
+        using MergedContoursMap merged = CreateMap(
+            new[] { Square(0, 0, 2) },
+            new[] { Square(5, 0, 2) });
+
+        // Последнее ребро региона 0 теперь ссылается на вершину региона 1.
+        RegionMergedRange firstRegion = merged.Regions[0];
+        int lastConnectionIndex =
+            firstRegion.FirstConnection + firstRegion.ConnectionCount - 1;
+
+        ContourConnection connection = merged.Connections[lastConnectionIndex];
+        connection.EndVertexIndex = merged.Regions[1].FirstVertex;
+        merged.Connections[lastConnectionIndex] = connection;
+
+        InvalidOperationException exception =
+            Assert.Throws<InvalidOperationException>(() => ContourTracer.Build(merged));
+
+        Assert.Contains("outside region 0", exception.Message);
+    }
+
+    private static MergedContoursMap CreateMap(params GridPoint[][][] contoursByRegion)
+    {
+        var regions = new RegionMergedRange[contoursByRegion.Length];
+        var vertices = new System.Collections.Generic.List<ContourVertex>();
+        var connections = new System.Collections.Generic.List<ContourConnection>();
+
+        int sourceSpanIndex = 100;
+
+        for (int regionIndex = 0; regionIndex < contoursByRegion.Length; regionIndex++)
+        {
+            GridPoint[][] regionContours = contoursByRegion[regionIndex];
+            int firstVertex = vertices.Count;
+            int firstConnection = connections.Count;
+
+            foreach (GridPoint[] contour in regionContours)
             {
-                int cellIndex = GetColumnIndex(x, z, depth);
-                int currentSpan = cellToSpan[cellIndex];
+                if (contour == null || contour.Length < 2)
+                    throw new ArgumentException("Each fixture contour must contain at least two vertices.");
 
-                if (currentSpan < 0)
-                    continue;
+                int contourFirstVertex = vertices.Count;
 
-                // Сосед справа: X + 1.
-                if (x + 1 < width)
+                foreach (GridPoint point in contour)
                 {
-                    int neighborIndex =
-                        GetColumnIndex(x + 1, z, depth);
-
-                    int neighbor = cellToSpan[neighborIndex];
-
-                    if (neighbor >= 0)
+                    vertices.Add(new ContourVertex
                     {
-                        AddLink(
-                            connectionsBySpan,
-                            currentSpan,
-                            neighbor,
-                            NavigationDirection.East);
-
-                        AddLink(
-                            connectionsBySpan,
-                            neighbor,
-                            currentSpan,
-                            NavigationDirection.West);
-                    }
+                        Position = new Vector3(point.X, regionIndex, point.Z),
+                        GridX = point.X,
+                        GridZ = point.Z
+                    });
                 }
 
-                // Сосед сверху: Z + 1.
-                if (z + 1 < depth)
+                for (int i = 0; i < contour.Length; i++)
                 {
-                    int neighborIndex =
-                        GetColumnIndex(x, z + 1, depth);
+                    int start = contourFirstVertex + i;
+                    int end = contourFirstVertex + ((i + 1) % contour.Length);
 
-                    int neighbor = cellToSpan[neighborIndex];
-
-                    if (neighbor >= 0)
+                    connections.Add(new ContourConnection
                     {
-                        AddLink(
-                            connectionsBySpan,
-                            currentSpan,
-                            neighbor,
-                            NavigationDirection.North);
-
-                        AddLink(
-                            connectionsBySpan,
-                            neighbor,
-                            currentSpan,
-                            NavigationDirection.South);
-                    }
+                        StartVertexIndex = start,
+                        EndVertexIndex = end,
+                        SourceSpanIndex = sourceSpanIndex++,
+                        Side = GetSideForEdge(i)
+                    });
                 }
             }
+
+            regions[regionIndex] = new RegionMergedRange
+            {
+                FirstVertex = firstVertex,
+                VertexCount = vertices.Count - firstVertex,
+                FirstConnection = firstConnection,
+                ConnectionCount = connections.Count - firstConnection
+            };
         }
 
-        BuildConnectionArrays(
-            connectionsBySpan,
-            out int[] connectionOffsets,
-            out CompactHeightfieldConnection[] connections);
+        RegionMergedRange[] pooledRegions = RentAndCopy(regions);
+        ContourVertex[] pooledVertices = RentAndCopy(vertices.ToArray());
+        ContourConnection[] pooledConnections = RentAndCopy(connections.ToArray());
 
-        ConnectedHeightfield field = CreateConnectedField(
-            width,
-            depth,
-            columns,
-            spans.ToArray(),
-            connectionOffsets,
-            connections);
-
-        int[] regionIds = new int[spans.Count];
-        Array.Copy(spanRegionIdsBuffer, regionIds, spans.Count);
-
-        RegionSet regions = CreateRegionSet(regionCount, regionIds);
-        return (field, regions);
+        return new MergedContoursMap
+        {
+            Regions = pooledRegions,
+            Vertices = pooledVertices,
+            Connections = pooledConnections,
+            RegionCount = regions.Length,
+            VertexCount = vertices.Count,
+            ConnectionCount = connections.Count
+        };
     }
 
-    private static ConnectedHeightfield CreateConnectedField(
-        int width,
-        int depth,
-        CompactHeightfieldColumn[] columns,
-        ConnectedHeightfieldSpan[] spans,
-        int[] connectionOffsets,
-        CompactHeightfieldConnection[] connections)
+    private static MergedContoursMap CreateSingleRegionMap(
+        GridPoint[] points,
+        (int Start, int End)[] edges)
     {
-        return new ConnectedHeightfield
+        var vertices = new ContourVertex[points.Length];
+        for (int i = 0; i < points.Length; i++)
         {
-            Width = width,
-            Depth = depth,
-            CellSize = 1f,
-            CellHeight = 0.1f,
-            Origin = Vector3.Zero,
-            Columns = columns,
-            Spans = spans,
-            SpanCount = spans.Length,
-            ConnectionOffsets = connectionOffsets,
-            Connections = connections,
+            vertices[i] = new ContourVertex
+            {
+                Position = new Vector3(points[i].X, 0, points[i].Z),
+                GridX = points[i].X,
+                GridZ = points[i].Z
+            };
+        }
+
+        var connections = new ContourConnection[edges.Length];
+        for (int i = 0; i < edges.Length; i++)
+        {
+            connections[i] = new ContourConnection
+            {
+                StartVertexIndex = edges[i].Start,
+                EndVertexIndex = edges[i].End,
+                SourceSpanIndex = 200 + i,
+                Side = GetSideForEdge(i)
+            };
+        }
+
+        RegionMergedRange[] regions =
+        {
+            new RegionMergedRange
+            {
+                FirstVertex = 0,
+                VertexCount = vertices.Length,
+                FirstConnection = 0,
+                ConnectionCount = connections.Length
+            }
+        };
+
+        return new MergedContoursMap
+        {
+            Regions = RentAndCopy(regions),
+            Vertices = RentAndCopy(vertices),
+            Connections = RentAndCopy(connections),
+            RegionCount = 1,
+            VertexCount = vertices.Length,
             ConnectionCount = connections.Length
         };
     }
 
-    private static RegionSet CreateRegionSet(
-        int regionCount,
-        int[] spanRegionIds)
+    private static T[] RentAndCopy<T>(T[] source)
     {
-        return new RegionSet
+        T[] rented = ArrayPool<T>.Shared.Rent(Math.Max(1, source.Length));
+        Array.Copy(source, 0, rented, 0, source.Length);
+        return rented;
+    }
+
+    private static GridPoint[] Square(int minX, int minZ, int size)
+    {
+        // Положительная знаковая площадь: обход против часовой стрелки
+        // в координатах (X, Z), что в реализации соответствует Outer.
+        return new[]
         {
-            RegionCount = regionCount,
-            SpanRegionIds = spanRegionIds
+            new GridPoint(minX, minZ),
+            new GridPoint(minX + size, minZ),
+            new GridPoint(minX + size, minZ + size),
+            new GridPoint(minX, minZ + size)
         };
     }
 
-    private static ConnectedHeightfieldSpan GroundSpan(ushort floorHeight)
+    private static ContourSide GetSideForEdge(int index)
     {
-        return new ConnectedHeightfieldSpan
+        return (index % 4) switch
         {
-            FloorHeight = floorHeight,
-            SurfaceNormal = Vector3.UnitY
+            0 => ContourSide.ZMinus,
+            1 => ContourSide.XPlus,
+            2 => ContourSide.ZPlus,
+            _ => ContourSide.XMinus
         };
     }
 
-    private static CompactHeightfieldConnection Link(
-        int targetSpanIndex,
-        NavigationDirection direction)
+    private static void AssertContourVertices(
+        TracedContoursMap map,
+        TracedContourRange contour,
+        params GridPoint[] expected)
     {
-        return new CompactHeightfieldConnection
+        Assert.Equal(expected.Length, contour.VertexCount);
+
+        for (int i = 0; i < expected.Length; i++)
         {
-            TargetSpanIndex = targetSpanIndex,
-            SharedClearance = 100,
-            Direction = direction
-        };
-    }
-
-    private static void AddLink(
-        List<CompactHeightfieldConnection>[] connectionsBySpan,
-        int sourceSpanIndex,
-        int targetSpanIndex,
-        NavigationDirection direction)
-    {
-        connectionsBySpan[sourceSpanIndex].Add(
-            Link(targetSpanIndex, direction));
-    }
-
-    private static void BuildConnectionArrays(
-        List<CompactHeightfieldConnection>[] connectionsBySpan,
-        out int[] offsets,
-        out CompactHeightfieldConnection[] connections)
-    {
-        offsets = new int[connectionsBySpan.Length + 1];
-        int total = 0;
-
-        for (int i = 0; i < connectionsBySpan.Length; i++)
-        {
-            offsets[i] = total;
-            total += connectionsBySpan[i].Count;
-        }
-
-        offsets[connectionsBySpan.Length] = total;
-        connections = new CompactHeightfieldConnection[total];
-
-        int writeIndex = 0;
-        for (int i = 0; i < connectionsBySpan.Length; i++)
-        {
-            List<CompactHeightfieldConnection> source = connectionsBySpan[i];
-            for (int j = 0; j < source.Count; j++)
-                connections[writeIndex++] = source[j];
+            TracedContourVertex actual = map.Vertices[contour.FirstVertex + i];
+            Assert.Equal(expected[i].X, actual.GridX);
+            Assert.Equal(expected[i].Z, actual.GridZ);
+            Assert.Equal(new Vector3(expected[i].X, actual.Position.Y, expected[i].Z), actual.Position);
         }
     }
 
-    private static int GetColumnIndex(int x, int z, int depth)
-    {
-        return x * depth + z;
-    }
-    private static int GetSingleContourIndex(ContoursMap map, int regionId)
-    {
-        int regionIndex = -1;
-
-        for (int i = 0; i < map.RegionCount; i++)
-        {
-            if (map.Regions[i].RegionId == regionId)
-            {
-                regionIndex = i;
-                break;
-            }
-        }
-
-        Assert.True(regionIndex >= 0, $"Region {regionId} was not found.");
-
-        var region = map.Regions[regionIndex];
-        Assert.Equal(1, region.ContourCount);
-        return region.FirstContour;
-    }
-
-    private static void AssertContourBounds(
-        ContoursMap map,
-        int contourIndex,
-        float minX,
-        float maxX,
-        float minZ,
-        float maxZ,
-        float expectedY)
-    {
-        var contour = map.Contours[contourIndex];
-
-        Assert.Equal(4, contour.VertexCount);
-
-        float actualMinX = float.PositiveInfinity;
-        float actualMaxX = float.NegativeInfinity;
-        float actualMinZ = float.PositiveInfinity;
-        float actualMaxZ = float.NegativeInfinity;
-
-        for (int i = 0; i < contour.VertexCount; i++)
-        {
-            Vector3 position = map.Vertices[contour.FirstVertex + i].Position;
-
-            actualMinX = MathF.Min(actualMinX, position.X);
-            actualMaxX = MathF.Max(actualMaxX, position.X);
-            actualMinZ = MathF.Min(actualMinZ, position.Z);
-            actualMaxZ = MathF.Max(actualMaxZ, position.Z);
-
-            Assert.InRange(position.Y, expectedY - 0.0001f, expectedY + 0.0001f);
-        }
-
-        Assert.Equal(minX, actualMinX);
-        Assert.Equal(maxX, actualMaxX);
-        Assert.Equal(minZ, actualMinZ);
-        Assert.Equal(maxZ, actualMaxZ);
-
-        Vector3 first = map.Vertices[contour.FirstVertex].Position;
-        Vector3 last = map.Vertices[contour.FirstVertex + contour.VertexCount - 1].Position;
-        Assert.NotEqual(first, last);
-    }
+    private readonly record struct GridPoint(int X, int Z);
 }

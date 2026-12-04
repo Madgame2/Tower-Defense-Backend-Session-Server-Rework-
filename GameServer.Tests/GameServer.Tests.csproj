@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\GameServer.Application\GameServer.Application.csproj" />
     <ProjectReference Include="..\GameServer.Navigation\GameServer.Navigation.csproj" />
   </ItemGroup>
 

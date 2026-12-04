@@ -17,14 +17,14 @@ namespace GameServer.Infrastructure.Factory.WSContext
             _serviceProvider = serviceProvider;
         }
 
-        public WsContext Create(WebSocket socket, string playerId, Guid sessionId)
+        public WsContext Create(WebSocket socket, string userId, Guid sessionId)
         {
             var router = _serviceProvider.GetRequiredService<IWsRouter>();
 
             return new WsContext
             {
                 Socket = socket,
-                PlayerId = playerId,
+                UserId = userId,
                 SessionId = sessionId,
                 Router = router
             };

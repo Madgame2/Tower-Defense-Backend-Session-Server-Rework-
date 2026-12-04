@@ -1,17 +1,19 @@
-﻿using GameServer.Navigation.Core.Tiles.Meta;
-using GameServer.Navigation.NavMesh;
-using GameServer.Navigation.NavMesh.Data;
+﻿using GameServer.Domain.Services.Navigation.Models;
+using GameServer.Navigation.Core.Tiles.Meta;
+using GameServer.Navigation.NavigationMesh;
+
 using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
 
+
 namespace GameServer.Navigation.Core.Tiles
 {
-    internal struct NavigationTile
+    public class NavigationTile: INavigatonTile
     {
         public Vector2 Coordinates;
-        public NavigationTileState TileState { get; }
-        public NavMeshData NacMesh {  get; }
+        public NavigationTileState TileState { get; set; }
+        public NavMesh NavMesh { get; init; }
     }
 }

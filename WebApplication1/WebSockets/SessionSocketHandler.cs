@@ -1,6 +1,8 @@
 ﻿using GameServer.Application.Interfaces;
 using GameServer.Application.Messaging;
 using GameServer.Application.Model;
+using GameServer.Application.Routers;
+using GameServer.Application.Routers.Base;
 using GameServer.Application.Sessions;
 using GameServer.Application.Sessions.imp;
 using GameServer.Contracts.MessageFormats;
@@ -20,15 +22,19 @@ public class SessionSocketHandler
     private readonly IGameSessionService _gameSessionService;
     private readonly IConnectedClientsStorage _connectidClientStorage;
     private readonly ISessionBroadcaster sessionBroadcaster;
+    private readonly IWebHostEnvironment _env;
+
 
     public SessionSocketHandler(IServiceProvider serviceProvider,
         IGameSessionService gameSessionService,
         IConnectedClientsStorage connectidClientStorage,
-        ISessionBroadcaster sessionBroadcaster)
+        ISessionBroadcaster sessionBroadcaster,
+        IWebHostEnvironment env)
     {
         _serviceProvider = serviceProvider;
         _gameSessionService = gameSessionService;
         _connectidClientStorage = connectidClientStorage;
+        _env = env;
         this.sessionBroadcaster = sessionBroadcaster;
     }
 
@@ -61,7 +67,18 @@ public class SessionSocketHandler
 
         _connectidClientStorage.Add(connection);
 
-        connection.Init(token);
+
+        ClientRouterDescriptionBase routerDescriptionBase;
+        if (_env.IsDevelopment()) {
+            var isDevelopMode = context.Request.Headers["EnterMode"] == "Development";
+            routerDescriptionBase = isDevelopMode ? _serviceProvider.GetService<DebugPlayerRouter>() : _serviceProvider.GetService<DefaultPlayerRouter>();
+        }
+        else
+        {
+            routerDescriptionBase = _serviceProvider.GetService<DefaultPlayerRouter>();
+        }
+
+        connection.Init(routerDescriptionBase, token);
 
         connection.StartReadingLoop();
         connection.StartWritingLoop();

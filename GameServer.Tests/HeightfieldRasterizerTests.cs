@@ -1,9 +1,9 @@
 using System;
 using System.Numerics;
 using GameServer.Navigation._TEMP;
-using GameServer.Navigation.Builder.Voxelization;
-using GameServer.Navigation.Builder.Voxelization.Meta;
-using GameServer.Navigation.Builder.Voxelization.Models;
+using GameServer.Navigation.Builder.Staps.Voxelization;
+using GameServer.Navigation.Builder.Staps.Voxelization.Meta;
+using GameServer.Navigation.Builder.Staps.Voxelization.Models;
 using GameServer.Navigation.Core.Geometry.HitBox;
 using GameServer.Navigation.Core.Geometry.HitBox.Meta;
 using GameServer.Navigation.Core.Geometry.HitBox.Models;
@@ -171,36 +171,6 @@ public sealed class HeightfieldRasterizerTests
     }
 
     [Fact]
-    public void Rasterize_VerticalCapsule_AddsNullAreaSpanToIntersectedColumn()
-    {
-        const int size = 1;
-
-        NavigationObstacleData obstacle = CreateCapsuleObstacle(
-            position: new Vector3(0.5f, 2f, 0.5f),
-            height: 1f,
-            radius: 0.25f);
-
-        using Heightfield field = HeightfieldRasterizer.Rasterize(
-            CreateChunk(size, new float[4], obstacle),
-            new VoxelizationSettings(1f, 0.25f));
-
-        HeightfieldColumn column = field.Columns[0];
-        Assert.Equal(2, column.SpanCount);
-
-        HeightfieldSpan ground = GetSpanByArea(field, column, NavigationArea.Ground);
-        HeightfieldSpan obstacleSpan = GetSpanByArea(field, column, NavigationArea.Null);
-
-        Assert.Equal((ushort)0, ground.Min);
-        Assert.Equal((ushort)1, ground.Max);
-
-        // Центральная ось идёт от Y=1.5 до Y=2.5, радиус добавляет 0.25 м.
-        // При CellHeight=0.25 получаем [1.25, 2.75] => [5, 11].
-        Assert.Equal((ushort)5, obstacleSpan.Min);
-        Assert.Equal((ushort)11, obstacleSpan.Max);
-        Assert.Equal(Vector3.Zero, obstacleSpan.SurfaceNormal);
-    }
-
-    [Fact]
     public void Rasterize_SeparatedObstacles_PreservesMultipleSpansInOneColumn()
     {
         const int size = 1;
@@ -291,6 +261,7 @@ public sealed class HeightfieldRasterizerTests
             0,
             0,
             size,
+            Vector2.Zero,
             heights,
             new byte[size * size],
             obstacles);

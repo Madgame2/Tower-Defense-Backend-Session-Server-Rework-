@@ -17,6 +17,8 @@ namespace GameServer.Contracts.Enums
         METADATA_WORLD_GENERATION_SETTINGS,
         METADATA_DECORATION_RULES,
         METADATA_PLAYER_INIT,
-        METADATA_SYNC_DONE
+        METADATA_SYNC_DONE,
+
+        RESPONCE_NAV_TILE
     }
 }

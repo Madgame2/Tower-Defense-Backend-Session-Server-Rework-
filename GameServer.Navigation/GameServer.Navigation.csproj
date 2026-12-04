@@ -7,8 +7,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Folder Include="Builder\CountourGeneration\Approximation\Planer\" />
-    <Folder Include="Core\NavigationWorld\Interfaces\" />
+    <Folder Include="Builder\Staps\CountourGeneration\Approximation\Planer\" />
+    <Folder Include="Core\World\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GameServer.Domain\GameServer.Domain.csproj" />
   </ItemGroup>
 
 </Project>

@@ -8,7 +8,7 @@ namespace GameServer.Infrastructure.WSRouter
 {
     public class WsRouter : IWsRouter, IDisposable
     {
-        private Dictionary<string, List<Func<WsMessageContext, Task>>> _handlers = new();
+        private Dictionary<string, List<WsMessageDelegate>> _handlers = new();
         private readonly Dictionary<string, List<TaskCompletionSource>> _waiters = new();
         private bool _disposed;
 
@@ -40,7 +40,7 @@ namespace GameServer.Infrastructure.WSRouter
             }
         }
 
-        public void Off(Func<WsMessageContext, Task> handler)
+        public void Off(WsMessageDelegate handler)
         {
             foreach (var handlers in _handlers.Values)
             {
@@ -48,7 +48,7 @@ namespace GameServer.Infrastructure.WSRouter
             }
         }
 
-        public void Off(string action, Func<WsMessageContext, Task> handler)
+        public void Off(string action, WsMessageDelegate handler)
         {
             if (!_handlers.ContainsKey(action)) return;
 
@@ -63,7 +63,7 @@ namespace GameServer.Infrastructure.WSRouter
             }
         }
 
-        public void On(string eventName, Func<WsMessageContext, Task> handler)
+        public void On(string eventName, WsMessageDelegate handler)
         {
             if (!_handlers.ContainsKey(eventName))
             {

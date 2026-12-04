@@ -37,7 +37,7 @@ namespace GameServer.Domain.SessionWorld.Generators
 
             DefineLandscape(newChank);
             DefineBioms(newChank);
-            PlaceTrees(newChank);
+            //PlaceTrees(newChank);
 
             return newChank;
         }

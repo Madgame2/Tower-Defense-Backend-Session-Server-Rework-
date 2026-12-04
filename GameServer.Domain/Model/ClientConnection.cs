@@ -10,6 +10,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading.Channels;
+using GameServer.Application.Routers.Base;
 
 namespace GameServer.Application.Model
 {
@@ -89,7 +90,7 @@ namespace GameServer.Application.Model
             this.Session = session;
         }
 
-        public void Init(CancellationToken kestrelToken)
+        public void Init(ClientRouterDescriptionBase router, CancellationToken kestrelToken)
         {
             _clientReadyTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -100,12 +101,18 @@ namespace GameServer.Application.Model
             Router = _context.Router;
 
             _cancelAllToken = CancellationTokenSource.CreateLinkedTokenSource(kestrelToken);
-            SybscribeToclientReady();
+            router.SubscribeToRoutes(this);
+            //SybscribeToclientReady();
 
             _sendingLoop = WriteLoopAsync(_cancelAllToken.Token);
             _receivingLoop = ReadLoopAsync(_cancelAllToken.Token);
 
             _clientStateMachine.Start(kestrelToken);
+        }
+
+        public void SetClientReady()
+        {
+            _clientReadyTcs.TrySetResult(true);
         }
 
         private void SybscribeToclientReady()

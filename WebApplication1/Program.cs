@@ -2,6 +2,8 @@ using GameServer.Api.WebSockets;
 using GameServer.Application.Interfaces;
 using GameServer.Application.Meta;
 using GameServer.Application.Resources.PrefabsRegesters;
+using GameServer.Application.Routers.ExtentionsMethods;
+using GameServer.Application.RpcControllers.RoutersExtentionsMethods;
 using GameServer.Application.Services.Factories.GameObjectFactory.Implementation;
 using GameServer.Application.Services.Factories.GameObjectFactory.Interfaces;
 using GameServer.Application.Services.Factories.GameObjectFactory.Modules.Base;
@@ -12,6 +14,7 @@ using GameServer.Application.Services.HitBoxCollision.Extentions;
 using GameServer.Application.Services.LightEnityesSpawnerService.Extentions;
 using GameServer.Application.Services.StaticResources;
 using GameServer.Application.Session.ClientStateMachine.Extentions;
+using GameServer.Application.Session.Navigation.ExtentionMethods;
 using GameServer.Application.Session.Services.EventQuery.ExtentionsMethods;
 using GameServer.Application.Session.Services.GameObjectSpawner.Extentions;
 using GameServer.Application.Session.Services.QueryServices.SearchService.Engine.Extentions;
@@ -146,6 +149,9 @@ builder.Services.AddSingleton<GameObjectComponentFactoryModule, UpperBodyFactory
 builder.Services.AddSingleton<IncludedPrefabsRegistryBase, GeneralPrefabsRegester>();
 builder.Services.AddSingleton<ISessionStaticResources, SessionStaticResources>();
 
+builder.Services.AddWsRpcMethods();
+builder.Services.AddClientRouters();
+
 builder.Services.AddSearchCompoents();
 
 builder.Services.AddQueryEngine();
@@ -157,6 +163,7 @@ builder.Services.AddClentStateMachine();
 builder.Services.AddReplicationService();
 builder.Services.AddLightEntitySpawner();
 builder.Services.AddEventQueueService();
+builder.Services.AddNavigationService();
 
 var app = builder.Build();
 

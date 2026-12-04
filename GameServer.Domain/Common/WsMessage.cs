@@ -50,7 +50,12 @@ namespace GameServer.Contracts.WsMessaging.Base
         {
             return _format switch
             {
-                DataFormat.Json => JsonSerializer.Deserialize<T>(_json.GetRawText()),
+                DataFormat.Json => JsonSerializer.Deserialize<T>(
+    _json.GetRawText(),
+    new JsonSerializerOptions
+    {
+        IncludeFields = true
+    }),
                 DataFormat.Binary => MessagePackSerializer.Deserialize<T>(_binary),
                 DataFormat.Text => typeof(T) == typeof(string) ? (T)(object)_text! : default,
                 DataFormat.Empty => default,

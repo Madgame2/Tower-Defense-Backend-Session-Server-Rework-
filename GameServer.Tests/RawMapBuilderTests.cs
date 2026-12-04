@@ -2,14 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Xunit;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration;
-using GameServer.Navigation.Builder.CountourGeneration;
-using GameServer.Navigation.Builder.CountourGeneration.Raw.Models;
-using GameServer.Navigation.Builder.CountourGeneration.Raw;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration.Models;
-using GameServer.Navigation.Builder.Connectivity.models;
-using GameServer.Navigation.Builder.Regions.Models;
-using GameServer.Navigation.Builder.Connectivity.Meta;
+using GameServer.Navigation.Builder.Staps.Regions.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Raw;
+using GameServer.Navigation.Builder.Staps.Connectivity.Meta;
+using GameServer.Navigation.Builder.Staps.Connectivity.models;
+using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Raw.Models;
 
 namespace GameServer.Tests.Navigation.CountourGeneration;
 
@@ -153,7 +151,7 @@ public sealed class RawMapBuilderTests
             connectionOffsets: new[] { 0, 0, 0 },
             connections: Array.Empty<CompactHeightfieldConnection>());
 
-        RegionSet regions = CreateRegionSet(2, new[] { 0, 1 });
+        RegionSet regions = CreateRegionSet(2, new[] { 1, 2 });
 
         using RawContoursMap result = RawMapBuilder.BuildRawCountur(field, regions);
 
@@ -199,7 +197,7 @@ public sealed class RawMapBuilderTests
                 Link(0, NavigationDirection.West)
             });
 
-        RegionSet regions = CreateRegionSet(2, new[] { 0, 0, 1 });
+        RegionSet regions = CreateRegionSet(2, new[] { 1, 1, 2 });
 
         using RawContoursMap result = RawMapBuilder.BuildRawCountur(field, regions);
 
@@ -267,7 +265,7 @@ public sealed class RawMapBuilderTests
             cellHeight: 0.5f,
             origin: new Vector3(10f, 20f, 30f));
 
-        RegionSet regions = CreateRegionSet(1, new[] { 0 });
+        RegionSet regions = CreateRegionSet(1, new[] { 1 });
 
         using RawContoursMap result = RawMapBuilder.BuildRawCountur(field, regions);
 
@@ -335,6 +333,7 @@ public sealed class RawMapBuilderTests
         AssertGridBounds(result, range, minX: 0, maxX: 2, minZ: 0, maxZ: 3);
     }
 
+
     private static (ConnectedHeightfield Field, RegionSet Regions) CreateGrid(
         bool[,] occupied,
         int regionCount,
@@ -346,7 +345,9 @@ public sealed class RawMapBuilderTests
         int columnCount = width * depth;
 
         if (regionsByColumn == null || regionsByColumn.Length != columnCount)
-            throw new ArgumentException("regionsByColumn must contain one entry per column.", nameof(regionsByColumn));
+            throw new ArgumentException(
+                "regionsByColumn must contain one entry per column.",
+                nameof(regionsByColumn));
 
         var columns = new CompactHeightfieldColumn[columnCount];
         var cellToSpan = new int[columnCount];
@@ -355,23 +356,34 @@ public sealed class RawMapBuilderTests
         var spans = new List<ConnectedHeightfieldSpan>();
         var spanRegionIds = new List<int>();
 
-        // RawMapBuilder обращается к колонке по индексу x * Depth + z.
+        // Columns хранятся в row-major формате:
+        // columnIndex = z * width + x.
+        //
+        // Обход оставляем x -> z, чтобы не менять существующую
+        // нумерацию Span в тестах.
         for (int x = 0; x < width; x++)
         {
             for (int z = 0; z < depth; z++)
             {
-                int columnIndex = x * depth + z;
+                int columnIndex = z * width + x;
                 int firstSpan = spans.Count;
 
                 if (occupied[z, x])
                 {
-                    int regionId = regionsByColumn[columnIndex];
-                    if (regionId < 0 || regionId >= regionCount)
-                        throw new ArgumentOutOfRangeException(nameof(regionsByColumn));
+                    int regionIndex = regionsByColumn[columnIndex];
+
+                    if (regionIndex < -1 || regionIndex >= regionCount)
+                        throw new ArgumentOutOfRangeException(
+                            nameof(regionsByColumn));
 
                     cellToSpan[columnIndex] = spans.Count;
+
                     spans.Add(GroundSpan(0));
-                    spanRegionIds.Add(regionId);
+
+                    // Индекс региона -> RegionId.
+                    // -1 -> 0 (NoRegion).
+                    //  0 -> 1 (первый регион).
+                    spanRegionIds.Add(regionIndex + 1);
                 }
 
                 columns[columnIndex] = new CompactHeightfieldColumn
@@ -382,9 +394,12 @@ public sealed class RawMapBuilderTests
             }
         }
 
-        var connectionsBySpan = new List<CompactHeightfieldConnection>[spans.Count];
+        var connectionsBySpan =
+            new List<CompactHeightfieldConnection>[spans.Count];
+
         for (int i = 0; i < connectionsBySpan.Length; i++)
-            connectionsBySpan[i] = new List<CompactHeightfieldConnection>();
+            connectionsBySpan[i] =
+                new List<CompactHeightfieldConnection>();
 
         if (connectAdjacentCells)
         {
@@ -392,28 +407,53 @@ public sealed class RawMapBuilderTests
             {
                 for (int z = 0; z < depth; z++)
                 {
-                    int columnIndex = x * depth + z;
+                    int columnIndex = z * width + x;
                     int currentSpan = cellToSpan[columnIndex];
+
                     if (currentSpan < 0)
                         continue;
 
+                    // Сосед по X+.
                     if (x + 1 < width)
                     {
-                        int neighborSpan = cellToSpan[(x + 1) * depth + z];
+                        int eastColumnIndex = z * width + (x + 1);
+                        int neighborSpan = cellToSpan[eastColumnIndex];
+
                         if (neighborSpan >= 0)
                         {
-                            AddLink(connectionsBySpan, currentSpan, neighborSpan, NavigationDirection.East);
-                            AddLink(connectionsBySpan, neighborSpan, currentSpan, NavigationDirection.West);
+                            AddLink(
+                                connectionsBySpan,
+                                currentSpan,
+                                neighborSpan,
+                                NavigationDirection.East);
+
+                            AddLink(
+                                connectionsBySpan,
+                                neighborSpan,
+                                currentSpan,
+                                NavigationDirection.West);
                         }
                     }
 
+                    // Сосед по Z+.
                     if (z + 1 < depth)
                     {
-                        int neighborSpan = cellToSpan[x * depth + z + 1];
+                        int northColumnIndex = (z + 1) * width + x;
+                        int neighborSpan = cellToSpan[northColumnIndex];
+
                         if (neighborSpan >= 0)
                         {
-                            AddLink(connectionsBySpan, currentSpan, neighborSpan, NavigationDirection.North);
-                            AddLink(connectionsBySpan, neighborSpan, currentSpan, NavigationDirection.South);
+                            AddLink(
+                                connectionsBySpan,
+                                currentSpan,
+                                neighborSpan,
+                                NavigationDirection.North);
+
+                            AddLink(
+                                connectionsBySpan,
+                                neighborSpan,
+                                currentSpan,
+                                NavigationDirection.South);
                         }
                     }
                 }
@@ -433,8 +473,11 @@ public sealed class RawMapBuilderTests
             connectionOffsets,
             connections);
 
-        return (field, CreateRegionSet(regionCount, spanRegionIds.ToArray()));
+        return (
+            field,
+            CreateRegionSet(regionCount, spanRegionIds.ToArray()));
     }
+
 
     private static ConnectedHeightfield CreateConnectedField(
         int width,

@@ -1,6 +1,6 @@
-﻿using GameServer.Navigation.Builder.Voxelization;
-using GameServer.Navigation.Builder.Voxelization.Meta;
-using GameServer.Navigation.Builder.Voxelization.Models;
+﻿using GameServer.Navigation.Builder.Staps.Voxelization;
+using GameServer.Navigation.Builder.Staps.Voxelization.Meta;
+using GameServer.Navigation.Builder.Staps.Voxelization.Models;
 using GameServer.Navigation.Core.Geometry.HitBox;
 using GameServer.Navigation.Core.Geometry.HitBox.Meta;
 using GameServer.Navigation.Core.Geometry.HitBox.Models;
@@ -439,6 +439,7 @@ namespace GameServer.Tests
                 chunkX: 0,
                 chunkZ: 0,
                 size: size,
+                pivot: Vector2.Zero,
                 heightMap: heights,
                 areaMap: Array.Empty<byte>(),
                 obstacles: obstacles ?? Array.Empty<NavigationObstacleData>());

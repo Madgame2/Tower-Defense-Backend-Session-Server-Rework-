@@ -1,7 +1,7 @@
-﻿using GameServer.Navigation.Builder.CompactHeightfieldGeneration.Models;
-using GameServer.Navigation.Builder.Connectivity;
-using GameServer.Navigation.Builder.Connectivity.Meta;
-using GameServer.Navigation.Builder.Connectivity.models;
+﻿using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration.Models;
+using GameServer.Navigation.Builder.Staps.Connectivity;
+using GameServer.Navigation.Builder.Staps.Connectivity.Meta;
+using GameServer.Navigation.Builder.Staps.Connectivity.models;
 using System;
 using System.Buffers;
 using System.Collections.Generic;

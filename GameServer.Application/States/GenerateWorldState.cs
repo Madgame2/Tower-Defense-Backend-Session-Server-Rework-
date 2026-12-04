@@ -41,6 +41,7 @@ using GameServer.Domain.SessionWorld.Services.WorldQuery;
 using GameServer.Domain.SessionWorld.Services.WorldQuery.Interfaces;
 using GameServer.Domain.SessionWorld.Services.WorldQuery.SearchService.Engine.Interfaces;
 using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.Transform;
+using GameServer.Navigation.Core.World;
 using Microsoft.Extensions.Logging;
 using System.Numerics;
 
@@ -58,6 +59,7 @@ namespace GameServer.Application.Sessions.States
         private readonly ILoggerFactory _loggerFactory;
         private readonly ISessionStaticResources _sessionStaticResources;
         private readonly IEventQueueRegistry _eventQueryRegester;
+        private readonly NavigationWorld _navWorld;
         private IChunkGeneratorFactory _chankGeneratorFactory;
         private ILandscapeGraphFactory _landscapeGraphFactory;
         private IBiomGraphFactory _biomGraphFactory;
@@ -75,7 +77,8 @@ namespace GameServer.Application.Sessions.States
             IGameObjectSpawner gameObjectSpawner,
             ILightEntitySpawner lightEntitySpawner,
             ISessionStaticResources sessionStaticResources,
-            IEventQueueRegistry eventRegester)
+            IEventQueueRegistry eventRegester,
+            NavigationWorld navWorld)
         {
             _worldQueryService = worldQueryService;
             _chunksSettings = chunksSettings;
@@ -90,6 +93,7 @@ namespace GameServer.Application.Sessions.States
             _lightEntitySpawner = lightEntitySpawner;
             _sessionStaticResources = sessionStaticResources;
             _eventQueryRegester = eventRegester;
+            _navWorld = navWorld;
         }
 
         public override void Configure(StateEventHandler handlers)
@@ -120,7 +124,6 @@ namespace GameServer.Application.Sessions.States
             var indexStorage = new InMemmoryIndexStorage();
             var hitBoxRepository = new HitBoxRepository();
             var stahesProfider = new StashsProfider();
-
 
             var services = new RoomServices()
                 .Add(replicationRegister)
@@ -156,7 +159,7 @@ namespace GameServer.Application.Sessions.States
                 objectRegister,
                 deffoutlObjectRegester,
                 replicationRegister,
-                playersSorage,chunkStorage, indexStorage, _eventQueryRegester, handlers);
+                playersSorage,chunkStorage, indexStorage, _eventQueryRegester, _navWorld, handlers);
             
             worldQueryService.GameRoom = newWorldObject;
 
@@ -167,6 +170,7 @@ namespace GameServer.Application.Sessions.States
 
             ctx.SetRoom(newWorldObject);
             stahesProfider.Init(newWorldObject);
+            _navWorld.Initialize(newWorldObject);
 
             await EnterSyncState(ctx);
         }

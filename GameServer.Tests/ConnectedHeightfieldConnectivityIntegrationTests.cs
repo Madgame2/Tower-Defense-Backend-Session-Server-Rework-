@@ -1,12 +1,11 @@
 ﻿
 using GameServer.Navigation._TEMP;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration.Models;
-using GameServer.Navigation.Builder.Connectivity;
-using GameServer.Navigation.Builder.Connectivity.Meta;
-using GameServer.Navigation.Builder.Connectivity.models;
-using GameServer.Navigation.Builder.Voxelization;
-using GameServer.Navigation.Builder.Voxelization.Models;
+using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration;
+using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration.Models;
+using GameServer.Navigation.Builder.Staps.Connectivity;
+using GameServer.Navigation.Builder.Staps.Connectivity.Meta;
+using GameServer.Navigation.Builder.Staps.Connectivity.models;
+using GameServer.Navigation.Builder.Staps.Voxelization.Models;
 using System;
 using System.Buffers;
 using System.Collections.Generic;

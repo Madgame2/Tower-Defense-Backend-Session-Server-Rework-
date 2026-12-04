@@ -3,6 +3,7 @@ using GameServer.Domain.ColliderSystem.Enum;
 using GameServer.Domain.Player;
 using GameServer.Domain.Services.EventQueue.EventQueueRegester.Interfaces;
 using GameServer.Domain.Services.EventQueue.interfaces;
+using GameServer.Domain.Services.Navigation;
 using GameServer.Domain.SessionWorld.ChunksService.ChunkStorage;
 using GameServer.Domain.SessionWorld.ChunksService.ChunkStorage.Interfaces;
 using GameServer.Domain.SessionWorld.Generators;
@@ -46,6 +47,7 @@ namespace GameServer.Domain.SessionWorld
         private readonly IObjectRegesterContext _objectRegesterContext;
         private readonly IReplicationRegistry _replicationRegistry;
         private readonly IEventQueueRegistry _EventQueueRegester;
+        private readonly INavigationWorld _navWorld;
 
         private ReplicationLog _logs;
 
@@ -56,6 +58,7 @@ namespace GameServer.Domain.SessionWorld
         public IIndexStorage IndexStorage { get => _indicesStorage; }
         public IGameObjectSpawner GameObjectSpawner { get => _gameObjectSpawner; }
         public IWorldQueryService worldQueryService { get => _worldQueryService; }
+        public INavigationWorld NavWorld { get=> _navWorld; }
 
         public SessionChunkGenerator ChunkGenerator
         {
@@ -86,6 +89,7 @@ namespace GameServer.Domain.SessionWorld
             IChunkStorage chunkStorage,
             IIndexStorage indexStorage,
             IEventQueueRegistry eventRegester,
+            INavigationWorld navigationWorld,
             IEnumerable<IObjectHandler> handlers)
         {
             _chunksSettings = chunksSettings;
@@ -97,6 +101,7 @@ namespace GameServer.Domain.SessionWorld
             _lightEntitySpawner = lightEntitySpawner;
             _objectRegesterContext = regesterContext;
             _EventQueueRegester = eventRegester;
+            _navWorld = navigationWorld;
 
             _chunkStorage = chunkStorage;
             _playersStorage = playersStorage;

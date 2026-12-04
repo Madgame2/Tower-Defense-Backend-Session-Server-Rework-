@@ -1,12 +1,12 @@
 using System.Buffers;
 using System.Numerics;
-using GameServer.Navigation.Builder.CountourGeneration.Models;
-using GameServer.Navigation.Builder.CountourGeneration.Tracer.Models;
 using Xunit;
-using GameServer.Navigation.Builder.Treangulate.Models;
-using GameServer.Navigation.Builder.CountourGeneration.Tracer.Meta;
-using GameServer.Navigation.Builder.Treangulate;
-using GameServer.Navigation.Builder.CountourGeneration.Approximation.Models;
+using GameServer.Navigation.Builder.Staps.Treangulate;
+using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation.Models;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Meta;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Models;
 
 namespace GameServer.Tests.Navigation.CountourGeneration;
 

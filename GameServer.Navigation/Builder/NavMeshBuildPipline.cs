@@ -1,20 +1,21 @@
-﻿using GameServer.Navigation.Builder.CompactHeightfieldGeneration;
-using GameServer.Navigation.Builder.Connectivity;
-using GameServer.Navigation.Builder.CountourGeneration;
-using GameServer.Navigation.Builder.Regions;
-using GameServer.Navigation.Builder.Treangulate;
-using GameServer.Navigation.Builder.Treangulate.Models;
-using GameServer.Navigation.Builder.Voxelization;
-using GameServer.Navigation.Builder.Voxelization.Meta;
+﻿using GameServer.Navigation.Builder.Interfaces;
+using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration;
+using GameServer.Navigation.Builder.Staps.Connectivity;
+using GameServer.Navigation.Builder.Staps.CountourGeneration;
+using GameServer.Navigation.Builder.Staps.Regions;
+using GameServer.Navigation.Builder.Staps.Treangulate;
+using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+using GameServer.Navigation.Builder.Staps.Voxelization;
+using GameServer.Navigation.Builder.Staps.Voxelization.Meta;
 using GameServer.Navigation.Core.Input;
-using GameServer.Navigation.NavMesh.Data;
+using GameServer.Navigation.NavigationMesh.Data;
 using System;
 using System.Collections.Generic;
 using System.Text;
 
 namespace GameServer.Navigation.Builder
 {
-    internal class NavMeshBuildPipeline
+    internal class NavMeshBuildPipeline : INavMeshBuildPipline
     {
         private VoxelizationSettings _voxelizationSettings;
         private ConnectedHeightfieldRegionBuilder _regionBuilder;
@@ -27,8 +28,7 @@ namespace GameServer.Navigation.Builder
             _regionBuilder = regionBuilder;
         }
 
-        public NavMeshData CreateNavMeshData(
-        NavigationChunkData chunkData)
+        public NavMeshData CreateNavMeshData(NavigationChunkData chunkData)
         {
             var rasterizedData =
                 HeightfieldRasterizer.Rasterize(

@@ -1,8 +1,8 @@
 ﻿using GameServer.Navigation._TEMP;
-using GameServer.Navigation.Builder.CompactHeightfieldGeneration.Models;
-using GameServer.Navigation.Builder.Connectivity.Meta;
-using GameServer.Navigation.Builder.Connectivity.models;
-using GameServer.Navigation.Builder.Regions.Alghoritms;
+using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration.Models;
+using GameServer.Navigation.Builder.Staps.Connectivity.Meta;
+using GameServer.Navigation.Builder.Staps.Connectivity.models;
+using GameServer.Navigation.Builder.Staps.Regions.Alghoritms;
 using System;
 using System.Collections.Generic;
 using System.Numerics;

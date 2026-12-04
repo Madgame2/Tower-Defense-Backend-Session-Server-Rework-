@@ -10,7 +10,7 @@ namespace GameServer.Application.Messaging
     {
         public WebSocket Socket { get; init; }
         
-        public string PlayerId {  get; init; }
+        public string UserId {  get; init; }
         public Guid SessionId {  get; init; }
 
         public IWsRouter Router { get; init; }
