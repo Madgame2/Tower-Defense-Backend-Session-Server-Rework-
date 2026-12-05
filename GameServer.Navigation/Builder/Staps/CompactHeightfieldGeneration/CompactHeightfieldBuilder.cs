@@ -89,6 +89,9 @@ namespace GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration
                         i,
                         floorHeight);
 
+                    if (clearance == 0)
+                        continue;
+
                     if (outputColumn.SpanCount == 0)
                         outputColumn.FirstSpan = outputIndex;
 
@@ -149,7 +152,9 @@ namespace GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration
             int count = 0;
             int columnCount = source.Width * source.Depth;
 
-            for (int columnIndex = 0; columnIndex < columnCount; columnIndex++)
+            for (int columnIndex = 0;
+                 columnIndex < columnCount;
+                 columnIndex++)
             {
                 HeightfieldColumn column =
                     source.Columns[columnIndex];
@@ -159,8 +164,22 @@ namespace GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration
                     HeightfieldSpan span =
                         source.Spans[column.FirstSpan + i];
 
-                    if (span.AreaId != NavigationArea.Null)
-                        count++;
+                    if (span.AreaId == NavigationArea.Null)
+                        continue;
+
+                    ushort floorHeight = span.Max;
+
+                    ushort clearance = CalculateClearance(
+                        source.Spans,
+                        column.FirstSpan,
+                        column.SpanCount,
+                        i,
+                        floorHeight);
+
+                    if (clearance == 0)
+                        continue;
+
+                    count++;
                 }
             }
 

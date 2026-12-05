@@ -34,6 +34,32 @@ namespace GameServer.Navigation.Builder.Staps.Regions.Alghoritms
             int[] regionContactCounts = Array.Empty<int>();
             int[] touchedRegionIds = Array.Empty<int>();
 
+
+
+
+            long walkableSpanCount = 0;
+            long nullSpanCount = 0;
+
+            long westNoConnection = 0;
+            long westSingleConnection = 0;
+            long westMultipleConnections = 0;
+
+            long westSweepContinuation = 0;
+            long westReciprocalMismatch = 0;
+
+            long createdRegionsWithoutNorth = 0;
+            long createdRegionsWithAmbiguousNorth = 0;
+            long createdRegionsWithSharedNorth = 0;
+
+            long reusedRegions = 0;
+            long totalSweeps = 0;
+
+            int maxSweepsPerRow = 0;
+            int maxCreatedRegionsPerRow = 0;
+
+
+
+
             try
             {
                 rowSpanData = ArrayPool<SpanSweepData>.Shared.Rent(maxRowSpanCount);
@@ -70,9 +96,11 @@ namespace GameServer.Navigation.Builder.Staps.Regions.Alghoritms
 
                             if (span.AreaId == NavigationArea.Null)
                             {
+                                nullSpanCount++;
                                 rowSpanData[localIndex] = default;
                                 continue;
                             }
+                            walkableSpanCount++;
 
                             int connectionStart = source.ConnectionOffsets[spanIndex];
                             int connectionEnd = source.ConnectionOffsets[spanIndex + 1];
@@ -110,9 +138,16 @@ namespace GameServer.Navigation.Builder.Staps.Regions.Alghoritms
 
                             int sweepId = 0;
 
-                            if (westConnectionCount == 1)
+                            if (westConnectionCount == 0)
                             {
-                                int westLocalIndex = westNeighborSpanIndex - rowSpanStart;
+                                westNoConnection++;
+                            }
+                            else if (westConnectionCount == 1)
+                            {
+                                westSingleConnection++;
+
+                                int westLocalIndex =
+                                    westNeighborSpanIndex - rowSpanStart;
 
                                 if ((uint)westLocalIndex >= (uint)localIndex)
                                 {
@@ -120,14 +155,24 @@ namespace GameServer.Navigation.Builder.Staps.Regions.Alghoritms
                                         "West connection does not point to an already processed Span.");
                                 }
 
-                                SpanSweepData westData = rowSpanData[westLocalIndex];
+                                SpanSweepData westData =
+                                    rowSpanData[westLocalIndex];
 
                                 if (westData.SweepId != 0 &&
                                     westData.EastConnectionCount == 1 &&
                                     westData.EastTargetSpanIndex == spanIndex)
                                 {
                                     sweepId = westData.SweepId;
+                                    westSweepContinuation++;
                                 }
+                                else
+                                {
+                                    westReciprocalMismatch++;
+                                }
+                            }
+                            else
+                            {
+                                westMultipleConnections++;
                             }
 
                             if (sweepId == 0)
@@ -197,6 +242,14 @@ namespace GameServer.Navigation.Builder.Staps.Regions.Alghoritms
                         }
                     }
 
+                    int createdThisRow = 0;
+
+                    totalSweeps += sweepCount;
+
+                    maxSweepsPerRow = Math.Max(
+                        maxSweepsPerRow,
+                        sweepCount);
+
                     for (int sweepId = 1; sweepId <= sweepCount; sweepId++)
                     {
                         ref Sweep sweep = ref sweeps[sweepId];
@@ -211,12 +264,31 @@ namespace GameServer.Navigation.Builder.Staps.Regions.Alghoritms
                         if (canReuseRegion)
                         {
                             sweep.RegionId = neighborRegionId;
+                            reusedRegions++;
                         }
                         else
                         {
+                            if (neighborRegionId == NoRegion)
+                            {
+                                createdRegionsWithoutNorth++;
+                            }
+                            else if (neighborRegionId == AmbiguousRegion)
+                            {
+                                createdRegionsWithAmbiguousNorth++;
+                            }
+                            else
+                            {
+                                createdRegionsWithSharedNorth++;
+                            }
+
                             sweep.RegionId = ++regionCount;
+                            createdThisRow++;
                         }
                     }
+
+                    maxCreatedRegionsPerRow = Math.Max(
+                        maxCreatedRegionsPerRow,
+                        createdThisRow);
 
                     for (int x = 0; x < source.Width; x++)
                     {
@@ -255,6 +327,31 @@ namespace GameServer.Navigation.Builder.Staps.Regions.Alghoritms
                         regionContactCounts[regionId] = 0;
                     }
                 }
+
+
+                Console.WriteLine(
+    "[RegionPartitioner Debug]\n" +
+
+    $"Walkable Spans: {walkableSpanCount}\n" +
+    $"Null Spans: {nullSpanCount}\n" +
+
+    $"Total Sweeps: {totalSweeps}\n" +
+    $"Max Sweeps Per Row: {maxSweepsPerRow}\n" +
+    $"Max Created Regions Per Row: {maxCreatedRegionsPerRow}\n" +
+
+    $"West No Connection: {westNoConnection}\n" +
+    $"West Single Connection: {westSingleConnection}\n" +
+    $"West Multiple Connections: {westMultipleConnections}\n" +
+
+    $"West Sweep Continuation: {westSweepContinuation}\n" +
+    $"West Reciprocal Mismatch: {westReciprocalMismatch}\n" +
+
+    $"Reused Regions: {reusedRegions}\n" +
+    $"Created Without North: {createdRegionsWithoutNorth}\n" +
+    $"Created With Ambiguous North: {createdRegionsWithAmbiguousNorth}\n" +
+    $"Created With Shared North: {createdRegionsWithSharedNorth}\n" +
+
+    $"Final Region Count: {regionCount}");
 
                 return regionCount;
 

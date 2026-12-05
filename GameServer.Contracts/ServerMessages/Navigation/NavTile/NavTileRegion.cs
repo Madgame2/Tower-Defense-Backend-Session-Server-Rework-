@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace GameServer.Contracts.ServerMessages.Navigation
+namespace GameServer.Contracts.ServerMessages.Navigation.NavTile
 {
     public struct NavTileRegion
     {

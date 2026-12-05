@@ -20,6 +20,7 @@ namespace GameServer.Application.Routers
             base.DescribeRoutes(describer);
 
             describer.CreateRoute("Debug/GetNavMesh", _navMeshController.GetNavMesh);
+            describer.CreateRoute("Debug/GetNavAres", _navMeshController.GetNavAreas);
         }
     }
 }

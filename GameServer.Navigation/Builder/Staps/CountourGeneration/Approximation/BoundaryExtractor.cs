@@ -291,9 +291,11 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                 RegionId = currentRegionId,
                 Type = contour.Type,
                 FirstTracedEdgeIndex = contour.FirstVertex,
-
                 EdgeNeighborRanges =
-                    new BoundaryEdgeNeighborRange[vertexCount]
+        new BoundaryEdgeNeighborRange[vertexCount],
+
+                EdgeConnectionKeyRanges =
+        new BoundaryEdgeKeyRange[vertexCount]
             };
 
             if (vertexCount == 0)
@@ -330,13 +332,31 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                         currentRegionId,
                         neighborBuffer);
 
-                    // Сортируем по RegionId, затем по SpanIndex.
-                    // Это необходимо для сравнения наборов соседей.
                     Array.Sort(
                         neighborBuffer,
                         0,
                         neighborCount,
                         BoundaryNeighborComparer.Instance);
+
+                    int firstKey = result.EdgeConnectionKeys.Count;
+
+                    for (int j = 0; j < neighborCount; j++)
+                    {
+                        BoundaryNeighbor neighbor = neighborBuffer[j];
+
+                        result.EdgeConnectionKeys.Add(
+                            CreateBoundaryEdgeKey(
+                                edge.SourceSpanIndex,
+                                neighbor.Direction,
+                                neighbor.TargetSpanIndex));
+                    }
+
+                    result.EdgeConnectionKeyRanges[i] =
+                        new BoundaryEdgeKeyRange
+                        {
+                            FirstKey = firstKey,
+                            KeyCount = neighborCount
+                        };
 
                     int firstNeighbor = result.EdgeNeighbors.Count;
 
@@ -431,12 +451,12 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                 if (neighborRegionIds.Length > 0)
                 {
                     // Собираем физические связи всех рёбер сегмента.
-                    BoundaryEdgeKey[] runKeys =
+                    BoundarySegmentEdgeKey[] runKeys =
                         BuildSegmentKeys(
-                            traced,
-                            contour,
+                            result,
                             runStart,
-                            runCount);
+                            runCount,
+                            vertexCount);
 
                     // Ищем уже зарегистрированную общую геометрию
                     // или создаём новую.
@@ -465,7 +485,6 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                             IsClosed = isClosed,
 
                             SourceVertices = sourceVertices,
-                            EdgeKeys = null
                         });
 
                     reference = new BoundarySegmentReference
@@ -473,7 +492,6 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                         SegmentIndex = segmentIndex,
                         SequenceIndex = sequenceIndex,
                         Reversed = false,
-                        StartPosition = sourceVertices[0].Position
                     };
                 }
 
@@ -492,8 +510,57 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             return result;
         }
 
+        private static void AddConnectionKeys(
+    ConnectedHeightfield field,
+    RegionSet regions,
+    int currentRegionId,
+    int[] neighborRegionIds,
+    TracedContourEdge edge,
+    List<BoundaryEdgeKey> result)
+        {
+            int sourceSpanIndex = edge.SourceSpanIndex;
+            NavigationDirection direction =
+                ToNavigationDirection(edge.Side);
+
+            int firstConnection =
+                field.ConnectionOffsets[sourceSpanIndex];
+
+            int endConnection =
+                field.ConnectionOffsets[sourceSpanIndex + 1];
+
+            for (int i = firstConnection; i < endConnection; i++)
+            {
+                CompactHeightfieldConnection connection =
+                    field.Connections[i];
+
+                if (connection.Direction != direction)
+                    continue;
+
+                int targetSpanIndex = connection.TargetSpanIndex;
+
+                int targetRegionId =
+                    regions.SpanRegionIds[targetSpanIndex];
+
+                if (targetRegionId < 0 ||
+                    targetRegionId == currentRegionId)
+                    continue;
+
+                if (Array.IndexOf(neighborRegionIds, targetRegionId) < 0)
+                    continue;
+
+                result.Add(new BoundaryEdgeKey(
+                    new BoundaryFaceId(
+                        sourceSpanIndex,
+                        direction),
+
+                    new BoundaryFaceId(
+                        targetSpanIndex,
+                        Opposite(direction))));
+            }
+        }
+
         private static NavigationDirection Opposite(
-    NavigationDirection direction)
+            NavigationDirection direction)
         {
             return direction switch
             {
@@ -514,7 +581,7 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             int[] neighborRegionIds,
             int sequenceIndex,
             TracedContourVertex[] sourceVertices,
-            BoundaryEdgeKey[] edgeKeys,
+            BoundarySegmentEdgeKey[] edgeKeys,
             bool isClosed,
             List<BoundarySegmentPlan> segments,
             Dictionary<BoundaryEdgeKey, int> edgeToSegment)
@@ -524,8 +591,10 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
 
             for (int i = 0; i < edgeKeys.Length; i++)
             {
+                BoundaryEdgeKey key = edgeKeys[i].Key;
+
                 if (!edgeToSegment.TryGetValue(
-                    edgeKeys[i],
+                    key,
                     out int segmentIndex))
                 {
                     continue;
@@ -545,14 +614,11 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             }
 
             // ---------------------------------------------
-            // Граница ещё никем не зарегистрирована.
+            // Граница ещё не зарегистрирована.
             // ---------------------------------------------
 
             if (candidateSegment < 0)
             {
-                if (foundEdges != 0)
-                    throw new InvalidOperationException();
-
                 int newSegmentIndex = segments.Count;
 
                 BoundarySegmentPlan segment = new()
@@ -563,20 +629,19 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                     IsClosed = isClosed,
 
                     SourceVertices = sourceVertices,
-                    EdgeKeys = edgeKeys
+                    ConnectionKeys = edgeKeys
                 };
 
                 segments.Add(segment);
 
-                // Регистрируем каждое физическое ребро.
                 for (int i = 0; i < edgeKeys.Length; i++)
                 {
                     if (!edgeToSegment.TryAdd(
-                        edgeKeys[i],
+                        edgeKeys[i].Key,
                         newSegmentIndex))
                     {
                         throw new InvalidOperationException(
-                            "Physical boundary edge is already registered.");
+                            "Physical boundary connection is already registered.");
                     }
                 }
 
@@ -585,7 +650,6 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                     SegmentIndex = newSegmentIndex,
                     SequenceIndex = sequenceIndex,
                     Reversed = false,
-                    StartPosition = sourceVertices[0].Position
                 };
             }
 
@@ -601,6 +665,25 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
 
             BoundarySegmentPlan existing =
                 segments[candidateSegment];
+
+            if (existing.ConnectionKeys == null ||
+                existing.ConnectionKeys.Length != edgeKeys.Length)
+            {
+                throw new InvalidOperationException(
+                    "Shared boundary connection count mismatch.");
+            }
+
+            // Проверяем полный набор физических соединений.
+            // Порядок исходных contour edges значения не имеет.
+
+            for (int i = 0; i < edgeKeys.Length; i++)
+            {
+                if (!existing.ConnectionKeys[i].Key.Equals(edgeKeys[i].Key))
+                {
+                    throw new InvalidOperationException(
+                        "Shared boundary topology does not match.");
+                }
+            }
 
             if (!ContainsRegion(
                     existing.NeighborRegionIds,
@@ -619,52 +702,32 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                     "Shared boundary closure mismatch.");
             }
 
-            bool forward = MatchesForward(
-                existing.EdgeKeys,
-                edgeKeys);
+            bool forward = HasSameOrientation(
+                existing.SourceVertices,
+                sourceVertices,
+                isClosed,
+                false);
 
-            bool reverse = MatchesReverse(
-                existing.EdgeKeys,
-                edgeKeys,
-                isClosed);
+            bool reverse = HasSameOrientation(
+                existing.SourceVertices,
+                sourceVertices,
+                isClosed,
+                true);
 
-            bool reversed;
-
-            if (forward &&
-                HasSameOrientation(
-                    existing.SourceVertices,
-                    sourceVertices,
-                    isClosed,
-                    false))
-            {
-                reversed = false;
-            }
-            else if (reverse &&
-                     HasSameOrientation(
-                         existing.SourceVertices,
-                         sourceVertices,
-                         isClosed,
-                         true))
-            {
-                reversed = true;
-            }
-            else
+            if (forward == reverse)
             {
                 throw new InvalidOperationException(
-                    "Shared boundary vertex sequence does not match.");
+                    "Cannot determine shared boundary orientation.");
             }
-
-            // Здесь RDP повторно НЕ запускается.
-            // Мы только создаём ссылку на существующий сегмент.
 
             return new BoundarySegmentReference
             {
                 SegmentIndex = candidateSegment,
                 SequenceIndex = sequenceIndex,
-                Reversed = reversed,
-                StartPosition = sourceVertices[0].Position
+                Reversed = reverse,
             };
         }
+
 
         private static bool ContainsRegion(
     int[] regionIds,
@@ -734,47 +797,65 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
         {
             if (original == null ||
                 current == null ||
-                original.Length == 0 ||
-                current.Length == 0)
+                original.Length < 2 ||
+                current.Length < 2)
+            {
                 return false;
+            }
 
             if (isClosed)
             {
-                if (original.Length < 2)
+                float originalArea = CalculateSignedAreaXZ(original);
+                float currentArea = CalculateSignedAreaXZ(current);
+
+                if (MathF.Abs(originalArea) < 0.000001f ||
+                    MathF.Abs(currentArea) < 0.000001f)
+                {
                     return false;
+                }
 
-                int originalIndex = reversed ? 1 : 0;
+                bool sameOrientation =
+                    (originalArea > 0f) == (currentArea > 0f);
 
-                return SamePosition(
-                    original[originalIndex].Position,
-                    current[0].Position);
+                return reversed
+                    ? !sameOrientation
+                    : sameOrientation;
             }
 
             if (reversed)
             {
-                return SamePosition(
-                           original[0].Position,
-                           current[^1].Position) &&
-                       SamePosition(
-                           original[^1].Position,
-                           current[0].Position);
+                return SameGridPosition(original[0], current[^1]) &&
+                       SameGridPosition(original[^1], current[0]);
             }
 
-            return SamePosition(
-                       original[0].Position,
-                       current[0].Position) &&
-                   SamePosition(
-                       original[^1].Position,
-                       current[^1].Position);
+            return SameGridPosition(original[0], current[0]) &&
+                   SameGridPosition(original[^1], current[^1]);
         }
 
-        private static bool SamePosition(Vector3 a, Vector3 b)
+        private static bool SameGridPosition(
+            TracedContourVertex a,
+            TracedContourVertex b)
         {
-            const float epsilon = 0.0001f;
-
-            return Vector3.DistanceSquared(a, b) <=
-                   epsilon * epsilon;
+            return a.GridX == b.GridX &&
+                   a.GridZ == b.GridZ;
         }
+
+        private static float CalculateSignedAreaXZ(
+            TracedContourVertex[] vertices)
+        {
+            double area = 0d;
+
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 a = vertices[i].Position;
+                Vector3 b = vertices[(i + 1) % vertices.Length].Position;
+
+                area += (double)a.X * b.Z - (double)b.X * a.Z;
+            }
+
+            return (float)(area * 0.5d);
+        }
+
 
         private static void SimplifySegments(
     List<BoundarySegmentPlan> segments,
@@ -882,15 +963,25 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                     outputVertices,
                     firstVertex);
 
-                // В замкнутом контуре первая вершина
-                // не должна повторяться в конце.
-                if (outputVertices.Count - firstVertex > 1)
-                {
-                    TracedContourVertex first = outputVertices[firstVertex];
-                    TracedContourVertex last = outputVertices[^1];
+                // Если контур состоит из нескольких открытых сегментов,
+                // последний сегмент возвращается к начальной вершине.
+                //
+                // AppendContour добавляет эту вершину в конце обхода.
+                // Удаляем её без сравнения координат.
 
-                    if (SamePosition(first.Position, last.Position))
-                        outputVertices.RemoveAt(outputVertices.Count - 1);
+                if (contour.References.Count > 1)
+                {
+                    int vertexCount =
+                        outputVertices.Count - firstVertex;
+
+                    if (vertexCount < 3)
+                    {
+                        throw new InvalidOperationException(
+                            $"Contour of region {contour.RegionId} " +
+                            "contains less than 3 vertices.");
+                    }
+
+                    outputVertices.RemoveAt(outputVertices.Count - 1);
                 }
 
                 outputContours.Add(
@@ -902,11 +993,14 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                     });
             }
 
-            // К этому моменту каждая исходная грань контура уже
-            // сопоставлена с одной результирующей гранью.
-            // Теперь преобразуем физические Span-связи в Face-связи.
+            // Преобразуем физические Span-связи
+            // в связи результирующих граней.
             List<ContourBoundaryConnection> connections =
-                BuildFaceConnections(field, regions, traced, contours);
+                BuildFaceConnections(
+                    field,
+                    regions,
+                    traced,
+                    contours);
 
             ContourBoundaryMap result = new();
 
@@ -958,6 +1052,36 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             }
         }
 
+        private static BoundaryEdgeKey CreateBoundaryEdgeKey(
+    int sourceSpanIndex,
+    NavigationDirection direction,
+    int targetSpanIndex)
+        {
+            return new BoundaryEdgeKey(
+                new BoundaryFaceId(
+                    sourceSpanIndex,
+                    direction),
+
+                new BoundaryFaceId(
+                    targetSpanIndex,
+                    GetOppositeDirection(direction)));
+        }
+
+        private static NavigationDirection GetOppositeDirection(
+    NavigationDirection direction)
+        {
+            return direction switch
+            {
+                NavigationDirection.North => NavigationDirection.South,
+                NavigationDirection.South => NavigationDirection.North,
+                NavigationDirection.East => NavigationDirection.West,
+                NavigationDirection.West => NavigationDirection.East,
+
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(direction))
+            };
+        }
+
         private static void AppendContour(
             BoundaryContourPlan contour,
             List<BoundarySegmentPlan> segments,
@@ -965,6 +1089,7 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             int firstVertex)
         {
             int contourEdgeCount = contour.EdgeNeighborRanges.Length;
+
             contour.OriginalEdgeToFace = new int[contourEdgeCount];
             Array.Fill(contour.OriginalEdgeToFace, -1);
 
@@ -989,6 +1114,10 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                 if (count == 0)
                     continue;
 
+                bool hasConnectionKeys =
+                    segment.ConnectionKeys != null &&
+                    segment.ConnectionKeys.Length > 0;
+
                 if (segment.IsClosed)
                 {
                     if (referenceCount != 1 || output.Count != firstVertex)
@@ -997,23 +1126,35 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                             "Closed segment cannot be combined with other segments.");
                     }
 
-                    int startIndex = FindNearestVertex(
-                        vertices,
-                        reference.StartPosition);
+                    int startIndex = 0;
 
                     int direction = reference.Reversed ? -1 : 1;
 
-                    MapClosedSegmentEdges(
-                        contour,
-                        reference,
-                        segment,
-                        firstVertex,
-                        startIndex,
-                        direction);
+                    if (hasConnectionKeys)
+                    {
+                        MapSharedClosedSegmentEdges(
+                            contour,
+                            reference,
+                            segment,
+                            firstVertex,
+                            startIndex,
+                            direction);
+                    }
+                    else
+                    {
+                        MapClosedSegmentEdges(
+                            contour,
+                            reference,
+                            segment,
+                            firstVertex,
+                            startIndex,
+                            direction);
+                    }
 
                     for (int j = 0; j < count; j++)
                     {
                         int index = (startIndex + direction * j) % count;
+
                         if (index < 0)
                             index += count;
 
@@ -1028,42 +1169,56 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                     : 0;
 
                 bool joinsPrevious = output.Count > firstVertex;
-                if (joinsPrevious &&
-                    !SamePosition(
-                        output[^1].Position,
-                        vertices[firstReferenceVertexIndex].Position))
+
+                if (joinsPrevious)
                 {
-                    throw new InvalidOperationException(
-                        "Adjacent boundary segments do not share an endpoint.");
+                    BoundarySegmentReference previousReference =
+                        contour.References[i - 1];
+
+                    int expectedStart =
+                        (previousReference.StartContourEdge +
+                         previousReference.EdgeCount) % contourEdgeCount;
+
+                    if (reference.StartContourEdge != expectedStart)
+                    {
+                        throw new InvalidOperationException(
+                            "Boundary segments are not consecutive in the original contour.");
+                    }
                 }
 
-                // Первый face сегмента начинается либо с первой
-                // вершины контура, либо с уже добавленной вершины стыка.
                 int firstFace = joinsPrevious
                     ? output.Count - 1
                     : output.Count;
 
-                MapOpenSegmentEdges(
-                    contour,
-                    reference,
-                    segment,
-                    firstFace);
+                if (hasConnectionKeys)
+                {
+                    MapSharedOpenSegmentEdges(
+                        contour,
+                        reference,
+                        segment,
+                        firstFace);
+                }
+                else
+                {
+                    MapOpenSegmentEdges(
+                        contour,
+                        reference,
+                        segment,
+                        firstFace);
+                }
 
                 for (int j = 0; j < count; j++)
                 {
+                    // Начальная вершина следующего сегмента —
+                    // это уже добавленная конечная вершина предыдущего.
+                    if (joinsPrevious && j == 0)
+                        continue;
+
                     int index = reference.Reversed
                         ? count - 1 - j
                         : j;
 
-                    TracedContourVertex vertex = vertices[index];
-
-                    if (output.Count > firstVertex &&
-                        SamePosition(output[^1].Position, vertex.Position))
-                    {
-                        continue;
-                    }
-
-                    output.Add(vertex);
+                    output.Add(vertices[index]);
                 }
             }
 
@@ -1074,6 +1229,223 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
                     throw new InvalidOperationException(
                         $"Original contour edge {i} was not assigned to a resulting face.");
                 }
+            }
+        }
+
+        private static void MapSharedOpenSegmentEdges(
+    BoundaryContourPlan contour,
+    BoundarySegmentReference reference,
+    BoundarySegmentPlan segment,
+    int firstFace)
+        {
+            int[] retained = segment.ResultSourceIndices;
+
+            int resultCount = retained.Length;
+
+            if (resultCount < 2)
+            {
+                throw new InvalidOperationException(
+                    "Open segment must contain at least two retained vertices.");
+            }
+
+            Dictionary<BoundaryEdgeKey, int> keyToFace =
+                new(segment.ConnectionKeys.Length);
+
+            for (int interval = 0; interval < resultCount - 1; interval++)
+            {
+                int firstSourceEdge = retained[interval];
+                int lastSourceEdge = retained[interval + 1];
+
+                int faceOffset = reference.Reversed
+                    ? resultCount - 2 - interval
+                    : interval;
+
+                int faceIndex = firstFace + faceOffset;
+
+                for (int i = 0; i < segment.ConnectionKeys.Length; i++)
+                {
+                    BoundarySegmentEdgeKey connectionKey =
+                        segment.ConnectionKeys[i];
+
+                    int sourceEdge = connectionKey.SourceEdgeIndex;
+
+                    if (sourceEdge < firstSourceEdge ||
+                        sourceEdge >= lastSourceEdge)
+                    {
+                        continue;
+                    }
+
+                    AddKeyToFace(
+                        keyToFace,
+                        connectionKey.Key,
+                        faceIndex);
+                }
+            }
+
+            MapContourEdgesByKeys(
+                contour,
+                reference,
+                keyToFace);
+        }
+
+        private static void MapSharedClosedSegmentEdges(
+    BoundaryContourPlan contour,
+    BoundarySegmentReference reference,
+    BoundarySegmentPlan segment,
+    int firstVertex,
+    int startIndex,
+    int direction)
+        {
+            int[] retained = segment.ResultSourceIndices;
+
+            int resultCount = retained.Length;
+            int sourceEdgeCount = segment.SourceVertices.Length;
+
+            if (resultCount < 3)
+            {
+                throw new InvalidOperationException(
+                    "Closed segment must contain at least three retained vertices.");
+            }
+
+            Dictionary<BoundaryEdgeKey, int> keyToFace =
+                new(segment.ConnectionKeys.Length);
+
+            for (int outputEdge = 0;
+                 outputEdge < resultCount;
+                 outputEdge++)
+            {
+                int currentRetained =
+                    (startIndex + direction * outputEdge) % resultCount;
+
+                if (currentRetained < 0)
+                    currentRetained += resultCount;
+
+                int interval = direction > 0
+                    ? currentRetained
+                    : (currentRetained - 1 + resultCount) % resultCount;
+
+                int sourceEdge = retained[interval];
+
+                int intervalEnd =
+                    retained[(interval + 1) % resultCount];
+
+                int faceIndex = firstVertex + outputEdge;
+
+                int processed = 0;
+
+                while (sourceEdge != intervalEnd)
+                {
+                    AddSourceEdgeKeysToFace(
+                        segment,
+                        sourceEdge,
+                        faceIndex,
+                        keyToFace);
+
+                    sourceEdge = (sourceEdge + 1) % sourceEdgeCount;
+
+                    processed++;
+
+                    if (processed > sourceEdgeCount)
+                    {
+                        throw new InvalidOperationException(
+                            "Invalid closed segment source edge interval.");
+                    }
+                }
+            }
+
+            MapContourEdgesByKeys(
+                contour,
+                reference,
+                keyToFace);
+        }
+
+        private static void AddSourceEdgeKeysToFace(
+    BoundarySegmentPlan segment,
+    int sourceEdgeIndex,
+    int faceIndex,
+    Dictionary<BoundaryEdgeKey, int> keyToFace)
+        {
+            for (int i = 0; i < segment.ConnectionKeys.Length; i++)
+            {
+                BoundarySegmentEdgeKey connectionKey =
+                    segment.ConnectionKeys[i];
+
+                if (connectionKey.SourceEdgeIndex != sourceEdgeIndex)
+                    continue;
+
+                AddKeyToFace(
+                    keyToFace,
+                    connectionKey.Key,
+                    faceIndex);
+            }
+        }
+
+        private static void AddKeyToFace(
+            Dictionary<BoundaryEdgeKey, int> keyToFace,
+            BoundaryEdgeKey key,
+            int faceIndex)
+        {
+            if (!keyToFace.TryAdd(key, faceIndex))
+            {
+                int existingFace = keyToFace[key];
+
+                if (existingFace != faceIndex)
+                {
+                    throw new InvalidOperationException(
+                        "One physical connection maps to multiple resulting faces.");
+                }
+            }
+        }
+
+        private static void MapContourEdgesByKeys(
+            BoundaryContourPlan contour,
+            BoundarySegmentReference reference,
+            Dictionary<BoundaryEdgeKey, int> keyToFace)
+        {
+            int contourEdgeCount = contour.OriginalEdgeToFace.Length;
+
+            for (int i = 0; i < reference.EdgeCount; i++)
+            {
+                int contourEdge =
+                    (reference.StartContourEdge + i) % contourEdgeCount;
+
+                BoundaryEdgeKeyRange range =
+                    contour.EdgeConnectionKeyRanges[contourEdge];
+
+                if (range.KeyCount == 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Contour edge {contourEdge} has no physical connection keys.");
+                }
+
+                int faceIndex = -1;
+
+                for (int j = 0; j < range.KeyCount; j++)
+                {
+                    BoundaryEdgeKey key =
+                        contour.EdgeConnectionKeys[range.FirstKey + j];
+
+                    if (!keyToFace.TryGetValue(key, out int mappedFace))
+                    {
+                        throw new InvalidOperationException(
+                            "Contour connection has no resulting face.");
+                    }
+
+                    if (faceIndex < 0)
+                    {
+                        faceIndex = mappedFace;
+                    }
+                    else if (faceIndex != mappedFace)
+                    {
+                        throw new InvalidOperationException(
+                            "One contour edge maps to multiple resulting faces.");
+                    }
+                }
+
+                AssignOriginalEdgeFace(
+                    contour,
+                    contourEdge,
+                    faceIndex);
             }
         }
 
@@ -1311,29 +1683,6 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             return result;
         }
 
-        private static int FindNearestVertex(
-            TracedContourVertex[] vertices,
-            Vector3 position)
-        {
-            int bestIndex = 0;
-            float bestDistance = float.MaxValue;
-
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                float distance =
-                    Vector3.DistanceSquared(
-                        vertices[i].Position,
-                        position);
-
-                if (distance < bestDistance)
-                {
-                    bestDistance = distance;
-                    bestIndex = i;
-                }
-            }
-
-            return bestIndex;
-        }
 
         private static void ValidateInput(
             ConnectedHeightfield field,
@@ -1514,33 +1863,79 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             return result;
         }
 
-        private static BoundaryEdgeKey[] BuildSegmentKeys(
-            TracedContoursMap traced,
-            TracedContourRange contour,
+        private static BoundarySegmentEdgeKey[] BuildSegmentKeys(
+            BoundaryContourPlan contour,
             int startEdge,
-            int edgeCount)
+            int edgeCount,
+            int contourEdgeCount)
         {
-            BoundaryEdgeKey[] result =
-                new BoundaryEdgeKey[edgeCount];
+            List<BoundarySegmentEdgeKey> keys = new();
 
             for (int i = 0; i < edgeCount; i++)
             {
-                int localStart =
-                    (startEdge + i) % contour.VertexCount;
+                int edgeIndex =
+                    (startEdge + i) % contourEdgeCount;
 
-                int localEnd =
-                    (localStart + 1) % contour.VertexCount;
+                BoundaryEdgeKeyRange range =
+                    contour.EdgeConnectionKeyRanges[edgeIndex];
 
-                TracedContourVertex a =
-                    traced.Vertices[contour.FirstVertex + localStart];
+                for (int j = 0; j < range.KeyCount; j++)
+                {
+                    BoundaryEdgeKey key =
+                        contour.EdgeConnectionKeys[range.FirstKey + j];
 
-                TracedContourVertex b =
-                    traced.Vertices[contour.FirstVertex + localEnd];
-
-                result[i] = new BoundaryEdgeKey(a.Position, b.Position);
+                    keys.Add(
+                        new BoundarySegmentEdgeKey(
+                            key,
+                            i));
+                }
             }
 
-            return result;
+            if (keys.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "Shared boundary segment has no connection keys.");
+            }
+
+            // Сортируем по физическому соединению.
+            keys.Sort();
+
+            // Удаляем дубликаты.
+            // Одно физическое соединение не должно встречаться
+            // в разных исходных edges одного сегмента.
+
+            int writeIndex = 0;
+
+            for (int readIndex = 0;
+                 readIndex < keys.Count;
+                 readIndex++)
+            {
+                BoundarySegmentEdgeKey current = keys[readIndex];
+
+                if (writeIndex > 0)
+                {
+                    BoundarySegmentEdgeKey previous =
+                        keys[writeIndex - 1];
+
+                    if (previous.Key.Equals(current.Key))
+                    {
+                        if (previous.SourceEdgeIndex != current.SourceEdgeIndex)
+                        {
+                            throw new InvalidOperationException(
+                                "One physical connection belongs to multiple contour edges.");
+                        }
+
+                        continue;
+                    }
+                }
+
+                keys[writeIndex++] = current;
+            }
+
+            if (writeIndex < keys.Count)
+                keys.RemoveRange(writeIndex, keys.Count - writeIndex);
+
+            return keys.ToArray();
         }
 
         private static bool AreNeighborSetsEqual(
@@ -1846,7 +2241,7 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
 
             public bool IsClosed;
 
-            public BoundaryEdgeKey[] EdgeKeys;
+            public BoundarySegmentEdgeKey[] ConnectionKeys;
 
             public TracedContourVertex[] SourceVertices;
             public TracedContourVertex[] ResultVertices;
@@ -1859,6 +2254,10 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
 
         private sealed class BoundaryContourPlan
         {
+            public BoundaryEdgeKeyRange[] EdgeConnectionKeyRanges;
+
+            public readonly List<BoundaryEdgeKey> EdgeConnectionKeys = new();
+
             public int RegionId;
 
             public TracedContourType Type;
@@ -1873,6 +2272,39 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             public readonly List<BoundarySegmentReference> References = new();
         }
 
+        private struct BoundaryEdgeKeyRange
+        {
+            public int FirstKey;
+            public int KeyCount;
+        }
+
+        private readonly struct BoundarySegmentEdgeKey :
+    IComparable<BoundarySegmentEdgeKey>
+        {
+            public readonly BoundaryEdgeKey Key;
+
+            // Индекс исходного edge внутри сегмента.
+            public readonly int SourceEdgeIndex;
+
+            public BoundarySegmentEdgeKey(
+                BoundaryEdgeKey key,
+                int sourceEdgeIndex)
+            {
+                Key = key;
+                SourceEdgeIndex = sourceEdgeIndex;
+            }
+
+            public int CompareTo(BoundarySegmentEdgeKey other)
+            {
+                int result = Key.CompareTo(other.Key);
+
+                if (result != 0)
+                    return result;
+
+                return SourceEdgeIndex.CompareTo(other.SourceEdgeIndex);
+            }
+        }
+
         private struct BoundarySegmentReference
         {
             public int SegmentIndex;
@@ -1884,64 +2316,71 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
             public int StartContourEdge;
             public int EdgeCount;
 
-            // Точка, с которой начинается последовательность
-            // этого сегмента в конкретном исходном контуре.
-            public Vector3 StartPosition;
         }
 
         private readonly struct BoundaryEdgeKey :
-    IEquatable<BoundaryEdgeKey>
+    IEquatable<BoundaryEdgeKey>,
+    IComparable<BoundaryEdgeKey>
         {
-            public readonly Vector3 A;
-            public readonly Vector3 B;
+            public readonly BoundaryFaceId FaceA;
+            public readonly BoundaryFaceId FaceB;
 
-            public BoundaryEdgeKey(Vector3 a, Vector3 b)
+            public BoundaryEdgeKey(
+                BoundaryFaceId faceA,
+                BoundaryFaceId faceB)
             {
-                if (Compare(a, b) <= 0)
+                if (Compare(faceA, faceB) <= 0)
                 {
-                    A = a;
-                    B = b;
+                    FaceA = faceA;
+                    FaceB = faceB;
                 }
                 else
                 {
-                    A = b;
-                    B = a;
+                    FaceA = faceB;
+                    FaceB = faceA;
                 }
             }
 
             public static bool operator ==(
-    BoundaryEdgeKey a,
-    BoundaryEdgeKey b)
+    BoundaryEdgeKey left,
+    BoundaryEdgeKey right)
             {
-                return a.Equals(b);
+                return left.Equals(right);
             }
 
             public static bool operator !=(
-                BoundaryEdgeKey a,
-                BoundaryEdgeKey b)
+                BoundaryEdgeKey left,
+                BoundaryEdgeKey right)
             {
-                return !a.Equals(b);
+                return !left.Equals(right);
             }
 
-            private static int Compare(Vector3 a, Vector3 b)
+            private static int Compare(
+                BoundaryFaceId a,
+                BoundaryFaceId b)
             {
-                int result = a.X.CompareTo(b.X);
+                int result = a.SpanIndex.CompareTo(b.SpanIndex);
 
                 if (result != 0)
                     return result;
 
-                result = a.Y.CompareTo(b.Y);
+                return a.Direction.CompareTo(b.Direction);
+            }
+
+            public int CompareTo(BoundaryEdgeKey other)
+            {
+                int result = Compare(FaceA, other.FaceA);
 
                 if (result != 0)
                     return result;
 
-                return a.Z.CompareTo(b.Z);
+                return Compare(FaceB, other.FaceB);
             }
 
             public bool Equals(BoundaryEdgeKey other)
             {
-                return A.Equals(other.A) &&
-                       B.Equals(other.B);
+                return FaceA.Equals(other.FaceA) &&
+                       FaceB.Equals(other.FaceB);
             }
 
             public override bool Equals(object obj)
@@ -1951,9 +2390,41 @@ namespace GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation
 
             public override int GetHashCode()
             {
-                return HashCode.Combine(A, B);
+                return HashCode.Combine(FaceA, FaceB);
             }
         }
+
+        private readonly struct BoundaryFaceId :
+    IEquatable<BoundaryFaceId>
+        {
+            public readonly int SpanIndex;
+            public readonly NavigationDirection Direction;
+
+            public BoundaryFaceId(
+                int spanIndex,
+                NavigationDirection direction)
+            {
+                SpanIndex = spanIndex;
+                Direction = direction;
+            }
+
+            public bool Equals(BoundaryFaceId other)
+            {
+                return SpanIndex == other.SpanIndex &&
+                       Direction == other.Direction;
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is BoundaryFaceId other && Equals(other);
+            }
+
+            public override int GetHashCode()
+            {
+                return HashCode.Combine(SpanIndex, Direction);
+            }
+        }
+
 
         private readonly struct SpanSideKey : IEquatable<SpanSideKey>
         {

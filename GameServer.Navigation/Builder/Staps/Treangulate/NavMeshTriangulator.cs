@@ -666,84 +666,17 @@ namespace GameServer.Navigation.Builder.Staps.Treangulate
                 throw new InvalidOperationException(
                     $"Region {regionId} produced a polygon with less than 3 vertices.");
 
-            // Внешний контур нормализован по часовой стрелке в XZ,
-            // поэтому выпуклая вершина имеет отрицательный cross.
             int safetyCounter = 0;
             int safetyLimit = checked(active.Count * active.Count * 2);
 
             while (active.Count > 3)
             {
-                bool earFound = false;
-                int count = active.Count;
-
-                for (int i = 0; i < count; i++)
-                {
-                    int previousIndex = (i + count - 1) % count;
-                    int nextIndex = (i + 1) % count;
-
-                    int previous = active[previousIndex];
-                    int current = active[i];
-                    int next = active[nextIndex];
-
-                    Vector3 a = vertices[previous].Position;
-                    Vector3 b = vertices[current].Position;
-                    Vector3 c = vertices[next].Position;
-
-                    if (CrossXZ(a, b, c) >= -GeometryEpsilon)
-                        continue;
-
-                    if (!IsDiagonalClear(
-                            vertices,
-                            active,
-                            previousIndex,
-                            nextIndex,
-                            a,
-                            c))
-                    {
-                        continue;
-                    }
-
-                    bool containsVertex = false;
-
-                    for (int j = 0; j < count; j++)
-                    {
-                        if (j == previousIndex || j == i || j == nextIndex)
-                            continue;
-
-                        Vector3 point = vertices[active[j]].Position;
-
-                        // Перемычка создаёт повторные индексы/позиции P и H.
-                        // Совпадающие с вершинами уха точки не должны блокировать его.
-                        if (SameXZ(point, a) ||
-                            SameXZ(point, b) ||
-                            SameXZ(point, c))
-                        {
-                            continue;
-                        }
-
-                        if (PointInTriangleInclusiveXZ(point, a, b, c))
-                        {
-                            containsVertex = true;
-                            break;
-                        }
-                    }
-
-                    if (containsVertex)
-                        continue;
-
-                    output.Add(new NavMeshTriangle
-                    {
-                        A = previous,
-                        B = current,
-                        C = next
-                    });
-
-                    active.RemoveAt(i);
-                    earFound = true;
-                    break;
-                }
-
-                if (!earFound)
+                // Теперь ищем лучшее допустимое ухо,
+                // а не первое найденное.
+                if (!TryFindBestEar(
+                        vertices,
+                        active,
+                        out int earIndex))
                 {
                     throw new InvalidOperationException(
                         $"Ear clipping failed for region {regionId}. " +
@@ -751,7 +684,26 @@ namespace GameServer.Navigation.Builder.Staps.Treangulate
                         "or contain an unsupported hole configuration.");
                 }
 
+                int count = active.Count;
+
+                int previousIndex = (earIndex + count - 1) % count;
+                int nextIndex = (earIndex + 1) % count;
+
+                int previous = active[previousIndex];
+                int current = active[earIndex];
+                int next = active[nextIndex];
+
+                output.Add(new NavMeshTriangle
+                {
+                    A = previous,
+                    B = current,
+                    C = next
+                });
+
+                active.RemoveAt(earIndex);
+
                 safetyCounter++;
+
                 if (safetyCounter > safetyLimit)
                 {
                     throw new InvalidOperationException(
@@ -775,6 +727,256 @@ namespace GameServer.Navigation.Builder.Staps.Treangulate
                 B = active[1],
                 C = active[2]
             });
+        }
+
+        private const double EarScoreEpsilon = 1e-10;
+
+        private static bool TryFindBestEar(
+            TracedContourVertex[] vertices,
+            List<int> polygon,
+            out int bestEarIndex)
+        {
+            bestEarIndex = -1;
+
+            double bestMinimumAngle = double.NegativeInfinity;
+            double bestQuality = double.NegativeInfinity;
+            double bestDiagonalLengthSquared = double.PositiveInfinity;
+
+            int count = polygon.Count;
+
+            for (int i = 0; i < count; i++)
+            {
+                int previousIndex = (i + count - 1) % count;
+                int nextIndex = (i + 1) % count;
+
+                int previous = polygon[previousIndex];
+                int current = polygon[i];
+                int next = polygon[nextIndex];
+
+                Vector3 a = vertices[previous].Position;
+                Vector3 b = vertices[current].Position;
+                Vector3 c = vertices[next].Position;
+
+                // 1. Проверяем выпуклость.
+                if (CrossXZ(a, b, c) >= -GeometryEpsilon)
+                    continue;
+
+                // 2. Проверяем, что новая диагональ не пересекает полигон.
+                if (!IsDiagonalClear(
+                        vertices,
+                        polygon,
+                        previousIndex,
+                        nextIndex,
+                        a,
+                        c))
+                {
+                    continue;
+                }
+
+                // 3. Проверяем, что внутри треугольника нет других вершин.
+                bool containsVertex = false;
+
+                for (int j = 0; j < count; j++)
+                {
+                    if (j == previousIndex ||
+                        j == i ||
+                        j == nextIndex)
+                    {
+                        continue;
+                    }
+
+                    Vector3 point = vertices[polygon[j]].Position;
+
+                    // Учитываем повторные вершины,
+                    // появившиеся при объединении отверстий.
+                    if (SameXZ(point, a) ||
+                        SameXZ(point, b) ||
+                        SameXZ(point, c))
+                    {
+                        continue;
+                    }
+
+                    if (PointInTriangleInclusiveXZ(point, a, b, c))
+                    {
+                        containsVertex = true;
+                        break;
+                    }
+                }
+
+                if (containsVertex)
+                    continue;
+
+                // 4. Вычисляем качество треугольника.
+                if (!TryCalculateEarScore(
+                        a,
+                        b,
+                        c,
+                        out double minimumAngle,
+                        out double quality,
+                        out double diagonalLengthSquared))
+                {
+                    continue;
+                }
+
+                // 5. Сравниваем с лучшим найденным ухом.
+                if (!IsBetterEar(
+                        minimumAngle,
+                        quality,
+                        diagonalLengthSquared,
+                        bestMinimumAngle,
+                        bestQuality,
+                        bestDiagonalLengthSquared,
+                        bestEarIndex))
+                {
+                    continue;
+                }
+
+                bestEarIndex = i;
+
+                bestMinimumAngle = minimumAngle;
+                bestQuality = quality;
+                bestDiagonalLengthSquared = diagonalLengthSquared;
+            }
+
+            return bestEarIndex >= 0;
+        }
+
+        private static bool IsBetterEar(
+    double minimumAngle,
+    double quality,
+    double diagonalLengthSquared,
+    double bestMinimumAngle,
+    double bestQuality,
+    double bestDiagonalLengthSquared,
+    int bestEarIndex)
+        {
+            // Первый найденный допустимый кандидат.
+            if (bestEarIndex < 0)
+                return true;
+
+            // Приоритет №1: максимальный минимальный угол.
+            if (minimumAngle >
+                bestMinimumAngle + EarScoreEpsilon)
+            {
+                return true;
+            }
+
+            if (minimumAngle <
+                bestMinimumAngle - EarScoreEpsilon)
+            {
+                return false;
+            }
+
+            // Приоритет №2: максимальное качество треугольника.
+            if (quality >
+                bestQuality + EarScoreEpsilon)
+            {
+                return true;
+            }
+
+            if (quality <
+                bestQuality - EarScoreEpsilon)
+            {
+                return false;
+            }
+
+            // Приоритет №3: более короткая диагональ.
+            return diagonalLengthSquared <
+                   bestDiagonalLengthSquared - EarScoreEpsilon;
+        }
+
+        private static bool TryCalculateEarScore(
+    Vector3 a,
+    Vector3 b,
+    Vector3 c,
+    out double minimumAngle,
+    out double quality,
+    out double diagonalLengthSquared)
+        {
+            minimumAngle = 0.0;
+            quality = 0.0;
+            diagonalLengthSquared = 0.0;
+
+            double abSquared = DistanceSquaredXZ(a, b);
+            double bcSquared = DistanceSquaredXZ(b, c);
+            double caSquared = DistanceSquaredXZ(c, a);
+
+            // Не допускаем вырожденные треугольники.
+            double minLengthSquared =
+                GeometryEpsilon * GeometryEpsilon;
+
+            if (abSquared <= minLengthSquared ||
+                bcSquared <= minLengthSquared ||
+                caSquared <= minLengthSquared)
+            {
+                return false;
+            }
+
+            double twiceArea = Math.Abs(CrossXZ(a, b, c));
+
+            if (twiceArea <= GeometryEpsilon)
+                return false;
+
+            // Вычисляем внутренние углы через теорему косинусов.
+            double angleA = CalculateAngle(
+                abSquared,
+                caSquared,
+                bcSquared);
+
+            double angleB = CalculateAngle(
+                abSquared,
+                bcSquared,
+                caSquared);
+
+            double angleC = CalculateAngle(
+                bcSquared,
+                caSquared,
+                abSquared);
+
+            minimumAngle = Math.Min(
+                angleA,
+                Math.Min(angleB, angleC));
+
+            // Нормализованное качество треугольника.
+            quality =
+                (2.0 * Math.Sqrt(3.0) * twiceArea) /
+                (abSquared + bcSquared + caSquared);
+
+            // Новая диагональ образуется между A и C.
+            diagonalLengthSquared = caSquared;
+
+            return !double.IsNaN(minimumAngle) &&
+                   !double.IsInfinity(minimumAngle) &&
+                   !double.IsNaN(quality) &&
+                   !double.IsInfinity(quality);
+        }
+
+        private static double CalculateAngle(
+    double side1Squared,
+    double side2Squared,
+    double oppositeSideSquared)
+        {
+            double denominator =
+                2.0 * Math.Sqrt(side1Squared * side2Squared);
+
+            double cosine =
+                (side1Squared + side2Squared - oppositeSideSquared) /
+                denominator;
+
+            // Защита от погрешностей вычислений с плавающей точкой.
+            cosine = Math.Max(-1.0, Math.Min(1.0, cosine));
+
+            return Math.Acos(cosine);
+        }
+
+        private static double DistanceSquaredXZ(
+            Vector3 a,
+            Vector3 b)
+        {
+            double dx = (double)a.X - b.X;
+            double dz = (double)a.Z - b.Z;
+
+            return dx * dx + dz * dz;
         }
 
         private static bool IsDiagonalClear(

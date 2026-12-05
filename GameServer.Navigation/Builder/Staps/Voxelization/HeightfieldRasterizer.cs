@@ -101,12 +101,28 @@ namespace GameServer.Navigation.Builder.Staps.Voxelization
                             Vector3 pointA = worldCenter - axisOffset;
                             Vector3 pointB = worldCenter + axisOffset;
 
-                            RasterizeCapsule(
+                            int addedSpans = RasterizeCapsule(
                                 result,
                                 ref buffer,
                                 pointA,
                                 pointB,
                                 capsule.Radius);
+
+                            //Console.WriteLine(
+                            //    $"Obstacle {i}\n" +
+                            //    $"  Position: {obstacle.Possition}\n" +
+                            //    $"  Local Center: {capsule.Center}\n" +
+                            //    $"  World Center: {worldCenter}\n" +
+                            //    $"  Capsule Height: {capsule.Height}\n" +
+                            //    $"  Capsule Radius: {capsule.Radius}\n" +
+                            //    $"  Capsule Rotation: {capsule.Rotation}\n" +
+                            //    $"  Obstacle Rotation: {obstacle.Rotation}\n" +
+                            //    $"  World Rotation: {worldRotation}\n" +
+                            //    $"  Axis Offset: {axisOffset}\n" +
+                            //    $"  Point A: {pointA}\n" +
+                            //    $"  Point B: {pointB}\n" +
+                            //    $"  Heightfield Origin: {result.Origin}\n" +
+                            //    $"  Added Spans: {addedSpans}");
 
                             break;
                         }
@@ -118,13 +134,16 @@ namespace GameServer.Navigation.Builder.Staps.Voxelization
             }
         }
 
-        private static void RasterizeCapsule(
+        private static int RasterizeCapsule(
     Heightfield heightfield,
     ref RasterizationBuffer buffer,
     Vector3 pointA,
     Vector3 pointB,
     float radius)
         {
+            int initialCount = buffer.Count;
+
+
             float cellSize = heightfield.CellSize;
 
             // Горизонтальный AABB капсулы.
@@ -147,7 +166,8 @@ namespace GameServer.Navigation.Builder.Staps.Voxelization
 
             if (maxX < 0f || minX > fieldMaxX ||
                 maxZ < 0f || minZ > fieldMaxZ)
-                return;
+                return buffer.Count - initialCount;
+            ;
 
             int minColumnX = Math.Clamp(
                 (int)MathF.Floor(minX / cellSize),
@@ -236,6 +256,8 @@ namespace GameServer.Navigation.Builder.Staps.Voxelization
                     }
                 }
             }
+
+            return buffer.Count - initialCount;
         }
 
         private static bool ClipSegmentToColumn(

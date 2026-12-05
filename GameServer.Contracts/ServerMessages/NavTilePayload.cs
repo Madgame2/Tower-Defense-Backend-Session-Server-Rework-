@@ -1,6 +1,6 @@
 ﻿using GameServer.Contracts.Enums;
 using GameServer.Contracts.interfaces;
-using GameServer.Contracts.ServerMessages.Navigation;
+using GameServer.Contracts.ServerMessages.Navigation.NavTile;
 using System;
 using System.Collections.Generic;
 using System.Text;

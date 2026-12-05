@@ -1,5 +1,5 @@
 ﻿using GameServer.Contracts.ServerMessages;
-using GameServer.Contracts.ServerMessages.Navigation;
+using GameServer.Contracts.ServerMessages.Navigation.NavTile;
 using GameServer.Navigation.Builder.Staps.Treangulate.Models;
 using GameServer.Navigation.Core.Tiles;
 using GameServer.Navigation.NavigationMesh;

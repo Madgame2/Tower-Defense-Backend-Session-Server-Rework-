@@ -1,9 +1,11 @@
 ﻿using GameServer.Application.Session.Navigation.Convertors;
+using GameServer.Application.Session.Navigation.Debug;
 using GameServer.Domain.Services.Navigation;
 using GameServer.Domain.Services.Navigation.Models;
 using GameServer.Domain.SessionWorld;
 using GameServer.Navigation.Builder;
 using GameServer.Navigation.Builder.Interfaces;
+using GameServer.Navigation.Builder.Staps.CountourGeneration.SnapShot;
 using GameServer.Navigation.Core.Tiles;
 using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh;
@@ -14,7 +16,7 @@ using System.Text;
 
 namespace GameServer.Navigation.Core.World
 {
-    public class NavigationWorld : INavigationWorld
+    public class NavigationWorld : INavigationWorld, IGameRoomNavigationDebugService
     {
         private readonly NavigationChunkDataConverter _chaunkDataConverter;
         private readonly INavMeshBuildPipline _navMeshBuildPipline;
@@ -74,6 +76,25 @@ namespace GameServer.Navigation.Core.World
             return GetNavTileAsync(
                 (int)tilePossition.X,
                 (int)tilePossition.Y);
+        }
+
+        public async Task<NavigationContoursSnapshot> GetContoursSnapshotAsync(int x, int z)
+        {
+            var chunkData =
+            await _linkedRoom.GetOrGenerateChunkAsync(x, z);
+
+            var navigationChunkData =
+                _chaunkDataConverter.ConvertChunkData(chunkData);
+
+            return _navMeshBuildPipline.CreateContoursSnapshot(
+                navigationChunkData);
+        }
+
+        public Task<NavigationContoursSnapshot> GetContoursSnapshotAsync(Vector2 tilePosition)
+        {
+            return GetContoursSnapshotAsync(
+                (int)tilePosition.X,
+                (int)tilePosition.Y);
         }
     }
 }

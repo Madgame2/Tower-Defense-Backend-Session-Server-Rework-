@@ -11,11 +11,13 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Threading.Channels;
 using GameServer.Application.Routers.Base;
+using Microsoft.Extensions.Logging;
 
 namespace GameServer.Application.Model
 {
     public class ClientConnection : IAsyncDisposable, IDisposable
     {
+        private readonly ILogger<ClientConnection> _logger;
         private readonly IClientStateMachine _clientStateMachine;
         private readonly IConnectedClientsStorage _connectedClientsStorage;
         private readonly IWsContextFactory _wsContextFactory;
@@ -74,8 +76,9 @@ namespace GameServer.Application.Model
             }
         }
 
-        public ClientConnection(IWsContextFactory wsFactory, MessagePipeline messagePipeline, IConnectedClientsStorage clientStorage, IClientStateMachine clientStateMachine)
+        public ClientConnection(ILogger<ClientConnection> logger,IWsContextFactory wsFactory, MessagePipeline messagePipeline, IConnectedClientsStorage clientStorage, IClientStateMachine clientStateMachine)
         {
+            _logger = logger;
             _wsContextFactory = wsFactory;
             _pipeline = messagePipeline;
             _connectedClientsStorage = clientStorage;
@@ -248,7 +251,7 @@ namespace GameServer.Application.Model
             }
             catch (Exception ex)
             {
-                //Console.WriteLine(ex.Message);
+                _logger.LogCritical(ex.Message);
             }
             finally
             {
