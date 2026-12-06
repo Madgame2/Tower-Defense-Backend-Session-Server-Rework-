@@ -63,12 +63,7 @@ namespace GameServer.Navigation.Core.World
             var navMeshData =
                 _navMeshBuildPipline.CreateNavMeshData(navigationChankData);
 
-            return new NavigationTile
-            {
-                Coordinates = new Vector2(x, z),
-                TileState = NavigationTileState.Ready,
-                NavMesh = new NavMesh(navMeshData)
-            };
+            return new NavigationTile(new Vector2(x, z), NavigationTileState.Ready, new NavMesh(navMeshData));
         }
 
         public Task<INavigatonTile> GetNavTileAsync(Vector2 tilePossition)

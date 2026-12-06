@@ -1,5 +1,9 @@
-﻿using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+﻿using GameServer.Domain.Services.Navigation.Models;
+using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh.Data;
+using GameServer.Navigation.NavigationMesh.Indexes;
+using GameServer.Navigation.NavigationMesh.Query;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
@@ -10,6 +14,9 @@ namespace GameServer.Navigation.NavigationMesh
 {
     public sealed class NavMesh : IDisposable
     {
+        private const byte InvalidEdgeIndex = byte.MaxValue;
+
+
         private const int EdgesPerTriangle = 3;
 
         private NavMeshData _navData;
@@ -19,7 +26,8 @@ namespace GameServer.Navigation.NavigationMesh
         // neighborRef = neighborTriangleIndex * 3 + neighborEdgeIndex
         //
         // -1 означает, что соседнего треугольника нет.
-        private int[] _edgeNeighbors;
+        private int[] _edgeNeighborOffsets;
+        private int[] _edgeNeighborReferences;
 
         private NavMeshData Data =>
             _navData ?? throw new ObjectDisposedException(nameof(NavMesh));
@@ -31,21 +39,52 @@ namespace GameServer.Navigation.NavigationMesh
         public int RegionCount => Data.RegionCount;
         public int ConnectionCount => Data.ConnectionCount;
 
+        private TriangleSpatialIndex _triangleSpatialIndex;
 
-        public NavMesh(NavMeshData navData)
+        internal TriangleSpatialIndex TriangleIndex { get => _triangleSpatialIndex; }
+
+        public NavMesh(NavMeshData navData) : this(navData, buildTriangleIndex: true)
+
+        {
+        }
+
+        internal NavMesh(NavMeshData navData,bool buildTriangleIndex)
         {
             ArgumentNullException.ThrowIfNull(navData);
 
             ValidateData(navData);
 
-            // Создаём индекс соседей один раз.
-            // Сам NavMeshData при этом не копируется.
-            int[] edgeNeighbors = BuildEdgeNeighborIndex(navData);
+            BuildEdgeNeighborIndex(
+                navData,
+                out int[] edgeNeighborOffsets,
+                out int[] edgeNeighborReferences);
 
-            _navData = navData;
-            _edgeNeighbors = edgeNeighbors;
+            TriangleSpatialIndex spatialIndex = null;
+
+            try
+            {
+                if (buildTriangleIndex)
+                {
+                    spatialIndex = new TriangleSpatialIndex(navData);
+                }
+
+                _navData = navData;
+
+                _edgeNeighborOffsets = edgeNeighborOffsets;
+                _edgeNeighborReferences = edgeNeighborReferences;
+
+                _triangleSpatialIndex = spatialIndex;
+            }
+            catch
+            {
+                spatialIndex?.Dispose();
+
+                ReturnBuffer(edgeNeighborOffsets);
+                ReturnBuffer(edgeNeighborReferences);
+
+                throw;
+            }
         }
-
 
         // =====================================================
         // Vertices
@@ -228,6 +267,65 @@ namespace GameServer.Navigation.NavigationMesh
         // Triangle edges
         // =====================================================
 
+        public int GetNeighborCount(
+    int triangleIndex,
+    int edgeIndex)
+        {
+            NavMeshData data = Data;
+
+            ValidateIndex(
+                triangleIndex,
+                data.TriangleCount,
+                nameof(triangleIndex));
+
+            ValidateEdgeIndex(edgeIndex);
+
+            int edgeReference =
+                triangleIndex * EdgesPerTriangle + edgeIndex;
+
+            int start = _edgeNeighborOffsets[edgeReference];
+            int end = _edgeNeighborOffsets[edgeReference + 1];
+
+            return end - start;
+        }
+
+        public void GetNeighbor(
+    int triangleIndex,
+    int edgeIndex,
+    int neighborIndex,
+    out int neighborTriangleIndex,
+    out byte neighborEdgeIndex)
+        {
+            NavMeshData data = Data;
+
+            ValidateIndex(
+                triangleIndex,
+                data.TriangleCount,
+                nameof(triangleIndex));
+
+            ValidateEdgeIndex(edgeIndex);
+
+            int edgeReference =
+                triangleIndex * EdgesPerTriangle + edgeIndex;
+
+            int start = _edgeNeighborOffsets[edgeReference];
+            int end = _edgeNeighborOffsets[edgeReference + 1];
+
+            ValidateIndex(
+                neighborIndex,
+                end - start,
+                nameof(neighborIndex));
+
+            int neighborReference =
+                _edgeNeighborReferences[start + neighborIndex];
+
+            neighborTriangleIndex =
+                neighborReference / EdgesPerTriangle;
+
+            neighborEdgeIndex = checked((byte)(neighborReference % EdgesPerTriangle));
+        }
+
+
         /// <summary>
         /// Получает концы ребра треугольника.
         ///
@@ -268,36 +366,33 @@ namespace GameServer.Navigation.NavigationMesh
             int triangleIndex,
             int edgeIndex,
             out int neighborTriangleIndex,
-            out int neighborEdgeIndex)
+            out byte neighborEdgeIndex)
         {
-            NavMeshData data = Data;
-
-            ValidateIndex(
+            int neighborCount = GetNeighborCount(
                 triangleIndex,
-                data.TriangleCount,
-                nameof(triangleIndex));
+                edgeIndex);
 
-            ValidateEdgeIndex(edgeIndex);
-
-            int edgeReference =
-                triangleIndex * EdgesPerTriangle + edgeIndex;
-
-            int neighborReference =
-                _edgeNeighbors[edgeReference];
-
-            if (neighborReference < 0)
+            if (neighborCount == 0)
             {
                 neighborTriangleIndex = -1;
-                neighborEdgeIndex = -1;
+                neighborEdgeIndex = InvalidEdgeIndex;
 
                 return false;
             }
 
-            neighborTriangleIndex =
-                neighborReference / EdgesPerTriangle;
+            if (neighborCount > 1)
+            {
+                throw new InvalidOperationException(
+                    "Edge has multiple neighbors. " +
+                    "Use GetNeighborCount and GetNeighbor instead.");
+            }
 
-            neighborEdgeIndex =
-                neighborReference % EdgesPerTriangle;
+            GetNeighbor(
+                triangleIndex,
+                edgeIndex,
+                0,
+                out neighborTriangleIndex,
+                out neighborEdgeIndex);
 
             return true;
         }
@@ -307,33 +402,40 @@ namespace GameServer.Navigation.NavigationMesh
         // Internal adjacency construction
         // =====================================================
 
-        private static int[] BuildEdgeNeighborIndex(
-            NavMeshData data)
+        private static void BuildEdgeNeighborIndex(
+            NavMeshData data,
+            out int[] edgeNeighborOffsets,
+            out int[] edgeNeighborReferences)
         {
             int edgeCount = checked(
                 data.TriangleCount * EdgesPerTriangle);
 
-            if (edgeCount == 0)
-                return Array.Empty<int>();
+            edgeNeighborOffsets = null;
+            edgeNeighborReferences = null;
 
-            int[] neighbors =
-                ArrayPool<int>.Shared.Rent(edgeCount);
+            int[] neighborCounts = edgeCount > 0
+                ? ArrayPool<int>.Shared.Rent(edgeCount)
+                : Array.Empty<int>();
+
+            int[] offsets = null;
+            int[] references = null;
+            int[] writePositions = null;
 
             try
             {
-                Array.Fill(
-                    neighbors,
-                    -1,
-                    0,
-                    edgeCount);
+                if (edgeCount > 0)
+                {
+                    Array.Clear(neighborCounts, 0, edgeCount);
+                }
 
-                // Ключ: пара индексов вершин ребра.
-                // Значение: ссылка на треугольник и его ребро.
-                //
-                // После нахождения второй грани значение становится -2.
-                // Это позволяет обнаружить не-manifold ребро,
-                // принадлежащее более чем двум треугольникам.
+                // Временный список пар связанных рёбер.
+                List<(int EdgeA, int EdgeB)> pairs = new();
 
+                // Используем уникальный ключ пары,
+                // чтобы не добавлять одинаковые связи повторно.
+                HashSet<ulong> uniquePairs = new();
+
+                // Поиск совпадающих геометрических рёбер.
                 Dictionary<ulong, int> edgeToTriangle =
                     new(edgeCount);
 
@@ -352,18 +454,14 @@ namespace GameServer.Navigation.NavigationMesh
                             triangleIndex,
                             edgeIndex,
                             triangle,
-                            neighbors,
+                            pairs,
+                            uniquePairs,
                             edgeToTriangle);
                     }
                 }
 
-                // Теперь добавляем связи между разными регионами.
-                //
-                // У таких регионов общая геометрическая граница
-                // может иметь разные индексы вершин,
-                // поэтому автоматически через индексы вершин
-                // эти связи обнаружить нельзя.
-
+                // Добавляем связи между регионами.
+                // У одного ребра теперь может быть несколько Connections.
                 for (int i = 0; i < data.ConnectionCount; i++)
                 {
                     NavMeshTriangleConnection connection =
@@ -377,27 +475,106 @@ namespace GameServer.Navigation.NavigationMesh
                         connection.TriangleB * EdgesPerTriangle +
                         connection.EdgeB;
 
-                    ConnectEdges(
-                        neighbors,
+                    AddNeighborPair(
                         edgeA,
-                        edgeB);
+                        edgeB,
+                        pairs,
+                        uniquePairs);
                 }
 
-                return neighbors;
+                // =============================================
+                // Подсчитываем количество соседей каждого ребра
+                // =============================================
+
+                foreach (var pair in pairs)
+                {
+                    neighborCounts[pair.EdgeA] = checked(
+                        neighborCounts[pair.EdgeA] + 1);
+
+                    neighborCounts[pair.EdgeB] = checked(
+                        neighborCounts[pair.EdgeB] + 1);
+                }
+
+                // =============================================
+                // Строим offsets
+                // =============================================
+
+                offsets = ArrayPool<int>.Shared.Rent(
+                    checked(edgeCount + 1));
+
+                offsets[0] = 0;
+
+                for (int i = 0; i < edgeCount; i++)
+                {
+                    offsets[i + 1] = checked(
+                        offsets[i] + neighborCounts[i]);
+                }
+
+                int totalNeighborCount = offsets[edgeCount];
+
+                // =============================================
+                // Выделяем массив ссылок
+                // =============================================
+
+                references = totalNeighborCount > 0
+                    ? ArrayPool<int>.Shared.Rent(totalNeighborCount)
+                    : Array.Empty<int>();
+
+                // Позиция следующей записи для каждого ребра.
+                if (totalNeighborCount > 0)
+                {
+                    writePositions =
+                        ArrayPool<int>.Shared.Rent(edgeCount);
+
+                    Array.Copy(
+                        offsets,
+                        writePositions,
+                        edgeCount);
+                }
+
+                // =============================================
+                // Заполняем ссылки на соседей
+                // =============================================
+
+                foreach (var pair in pairs)
+                {
+                    references[writePositions[pair.EdgeA]++] =
+                        pair.EdgeB;
+
+                    references[writePositions[pair.EdgeB]++] =
+                        pair.EdgeA;
+                }
+
+                edgeNeighborOffsets = offsets;
+                edgeNeighborReferences = references;
+
+                // Передаём владение массивами объекту NavMesh.
+                offsets = null;
+                references = null;
             }
-            catch
+            finally
             {
-                ArrayPool<int>.Shared.Return(neighbors);
-                throw;
+                ReturnBuffer(neighborCounts);
+                ReturnBuffer(offsets);
+                ReturnBuffer(references);
+                ReturnBuffer(writePositions);
             }
         }
 
+        private static void ReturnBuffer(int[] buffer)
+        {
+            if (buffer != null && buffer.Length > 0)
+            {
+                ArrayPool<int>.Shared.Return(buffer);
+            }
+        }
 
         private static void AddTriangleEdge(
             int triangleIndex,
             int edgeIndex,
             NavMeshTriangle triangle,
-            int[] neighbors,
+            List<(int EdgeA, int EdgeB)> pairs,
+            HashSet<ulong> uniquePairs,
             Dictionary<ulong, int> edgeToTriangle)
         {
             (int vertexA, int vertexB) =
@@ -406,7 +583,6 @@ namespace GameServer.Navigation.NavigationMesh
             int min = Math.Min(vertexA, vertexB);
             int max = Math.Max(vertexA, vertexB);
 
-            // Создаём уникальный ключ независимо от направления ребра.
             ulong key =
                 ((ulong)(uint)min << 32) |
                 (uint)max;
@@ -427,6 +603,8 @@ namespace GameServer.Navigation.NavigationMesh
                 return;
             }
 
+            // Полностью совпадающее ребро уже принадлежит
+            // двум различным треугольникам.
             if (previousReference == -2)
             {
                 throw new InvalidOperationException(
@@ -443,12 +621,38 @@ namespace GameServer.Navigation.NavigationMesh
                     $"Triangle {triangleIndex} contains a duplicated edge.");
             }
 
-            ConnectEdges(
-                neighbors,
+            AddNeighborPair(
                 previousReference,
-                currentReference);
+                currentReference,
+                pairs,
+                uniquePairs);
 
             edgeToTriangle[key] = -2;
+        }
+
+        private static void AddNeighborPair(
+    int edgeA,
+    int edgeB,
+    List<(int EdgeA, int EdgeB)> pairs,
+    HashSet<ulong> uniquePairs)
+        {
+            if (edgeA == edgeB)
+            {
+                throw new InvalidOperationException(
+                    "A triangle edge cannot be connected to itself.");
+            }
+
+            int min = Math.Min(edgeA, edgeB);
+            int max = Math.Max(edgeA, edgeB);
+
+            ulong key =
+                ((ulong)(uint)min << 32) |
+                (uint)max;
+
+            if (!uniquePairs.Add(key))
+                return;
+
+            pairs.Add((edgeA, edgeB));
         }
 
 
@@ -666,19 +870,21 @@ namespace GameServer.Navigation.NavigationMesh
 
             _navData = null;
 
-            int[] neighbors = _edgeNeighbors;
-            _edgeNeighbors = null;
+            int[] offsets = _edgeNeighborOffsets;
+            int[] references = _edgeNeighborReferences;
+
+            _edgeNeighborOffsets = null;
+            _edgeNeighborReferences = null;
 
             try
             {
                 data.Dispose();
+                _triangleSpatialIndex?.Dispose();
             }
             finally
             {
-                if (neighbors != null && neighbors.Length > 0)
-                {
-                    ArrayPool<int>.Shared.Return(neighbors);
-                }
+                ReturnBuffer(offsets);
+                ReturnBuffer(references);
             }
         }
     }
