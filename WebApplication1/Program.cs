@@ -1,6 +1,7 @@
 using GameServer.Api.WebSockets;
 using GameServer.Application.Interfaces;
 using GameServer.Application.Meta;
+using GameServer.Application.NPC.DebugNpc.Ai.ExtentionsMethods;
 using GameServer.Application.Resources.PrefabsRegesters;
 using GameServer.Application.Routers.ExtentionsMethods;
 using GameServer.Application.RpcControllers.RoutersExtentionsMethods;
@@ -72,7 +73,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.ListenAnyIP(port);
 });
 
-builder.Logging.ClearProviders();
+//builder.Logging.ClearProviders();
 builder.Logging.AddDiagnosticsConsole(
     logCapacity: 2000);
 
@@ -164,20 +165,21 @@ builder.Services.AddReplicationService();
 builder.Services.AddLightEntitySpawner();
 builder.Services.AddEventQueueService();
 builder.Services.AddNavigationService();
+//builder.Services.AddAiServices();
 
 var app = builder.Build();
 
-var provider = app.Services
-    .GetRequiredService<DiagnosticsLoggerProvider>();
-var tickMetrics = app.Services
-    .GetRequiredService<TickMetricsCollector>();
+//var provider = app.Services
+//    .GetRequiredService<DiagnosticsLoggerProvider>();
+//var tickMetrics = app.Services
+//    .GetRequiredService<TickMetricsCollector>();
 
-var renderer = new ConsoleRenderer(
-    provider.Buffer,
-    tickMetrics);
+//var renderer = new ConsoleRenderer(
+//    provider.Buffer,
+//    tickMetrics);
 
-var renderTask = renderer.RunAsync(
-    app.Lifetime.ApplicationStopping);
+//var renderTask = renderer.RunAsync(
+//    app.Lifetime.ApplicationStopping);
 
 
 
@@ -192,5 +194,5 @@ try
 }
 finally
 {
-    await renderTask;
+    //await renderTask;
 }

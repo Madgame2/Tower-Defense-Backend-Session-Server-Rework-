@@ -1,7 +1,10 @@
 ﻿using EntityLib.GameRoomExtentions;
+using EntityLib.Models;
+using GameServer.Application.NPC.DebugNpc.Factory;
 using GameServer.Application.Resources.PrefabsRegesters;
 using GameServer.Application.Services.LightEnityesSpawner;
 using GameServer.Application.Services.StaticResources;
+using GameServer.Application.Session.Services.GameObjectSpawner;
 using GameServer.Application.Session.Services.LigthEntityStashsProfider;
 using GameServer.Application.Session.Services.ObjectRegister;
 using GameServer.Application.Session.Services.ObjectRegister.Handlers;
@@ -52,7 +55,6 @@ namespace GameServer.Application.Sessions.States
     {
         private readonly IChunksSettings _chunksSettings;
         private readonly IQueryExecutor _worldQueryService;
-        private readonly IGameObjectSpawner _gameObjectSpawner;
         private readonly ILightEntitySpawner _lightEntitySpawner;
         private readonly IQueryPlanner _queryPlanner;
         private readonly IStaticResourceLoader _staticResourceLoader;
@@ -64,6 +66,7 @@ namespace GameServer.Application.Sessions.States
         private ILandscapeGraphFactory _landscapeGraphFactory;
         private IBiomGraphFactory _biomGraphFactory;
         private ITreeGraphFactory _treeGraphFactory;
+        private IServiceProvider _serviceProvider;
 
         public GenerateWorldState(IChunksSettings chunksSettings,
             IQueryExecutor worldQueryService,
@@ -78,7 +81,8 @@ namespace GameServer.Application.Sessions.States
             ILightEntitySpawner lightEntitySpawner,
             ISessionStaticResources sessionStaticResources,
             IEventQueueRegistry eventRegester,
-            NavigationWorld navWorld)
+            NavigationWorld navWorld,
+            IServiceProvider serviceProvider)
         {
             _worldQueryService = worldQueryService;
             _chunksSettings = chunksSettings;
@@ -89,11 +93,11 @@ namespace GameServer.Application.Sessions.States
             _queryPlanner = queryPlanner;
             _staticResourceLoader = statickResourceLoader;
             _loggerFactory = loggerFactory;
-            _gameObjectSpawner = gameObjectSpawner;
             _lightEntitySpawner = lightEntitySpawner;
             _sessionStaticResources = sessionStaticResources;
             _eventQueryRegester = eventRegester;
             _navWorld = navWorld;
+            _serviceProvider = serviceProvider;
         }
 
         public override void Configure(StateEventHandler handlers)
@@ -124,6 +128,8 @@ namespace GameServer.Application.Sessions.States
             var indexStorage = new InMemmoryIndexStorage();
             var hitBoxRepository = new HitBoxRepository();
             var stahesProfider = new StashsProfider();
+            var npcFactory = new DebugNpcFactory(_serviceProvider, (ILightEntitySpawner<Entity>)_lightEntitySpawner);
+            var gameObjectSpawner = new GameObjectSpawner(_serviceProvider);
 
             var services = new RoomServices()
                 .Add(replicationRegister)
@@ -153,13 +159,13 @@ namespace GameServer.Application.Sessions.States
                 router,
                 _worldQueryService,
                 _queryPlanner, 
-                _gameObjectSpawner,
+                gameObjectSpawner,
                 _lightEntitySpawner,
                 worldQueryService,
                 objectRegister,
                 deffoutlObjectRegester,
                 replicationRegister,
-                playersSorage,chunkStorage, indexStorage, _eventQueryRegester, _navWorld, handlers);
+                playersSorage,chunkStorage, indexStorage, _eventQueryRegester, _navWorld, npcFactory, handlers);
             
             worldQueryService.GameRoom = newWorldObject;
 
@@ -171,6 +177,8 @@ namespace GameServer.Application.Sessions.States
             ctx.SetRoom(newWorldObject);
             stahesProfider.Init(newWorldObject);
             _navWorld.Initialize(newWorldObject);
+            npcFactory.Init(newWorldObject);
+            gameObjectSpawner.Init(newWorldObject);
 
             await EnterSyncState(ctx);
         }

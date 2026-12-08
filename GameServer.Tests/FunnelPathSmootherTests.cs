@@ -75,7 +75,7 @@ namespace GameServer.Tests
             using NavMeshPathCorridor corridor = NavMeshTestFactory.CreateCorridor(new[] { 0, 1 }, NavMeshTestFactory.Transition(0, 0, 1, 0));
             using NavMeshPortalSequence portals = NavMeshPortalBuilder.Build(navMesh, corridor, start, goal);
 
-            FunnelInputValidator.Validate(navMesh, corridor, portals);
+            FunnelInputValidator.Validate(navMesh, corridor, portals,start);
 
             using UnfoldedNavMeshCorridor unfolded = NavMeshCorridorUnfolder.Unfold(navMesh, corridor, portals);
 

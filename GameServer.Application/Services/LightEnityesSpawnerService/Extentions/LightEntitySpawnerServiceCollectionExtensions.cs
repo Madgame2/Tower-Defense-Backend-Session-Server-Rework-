@@ -12,9 +12,9 @@ namespace GameServer.Application.Services.LightEnityesSpawnerService.Extentions
     {
         public static IServiceCollection AddLightEntitySpawner(this IServiceCollection services)
         {
-            services.AddSingleton<LightEnitySpawner>();
-            services.AddSingleton<ILightEntitySpawner<Entity>>(sp => sp.GetRequiredService<LightEnitySpawner>());
-            services.AddSingleton<ILightEntitySpawner>(sp => sp.GetRequiredService<LightEnitySpawner>());
+            services.AddTransient<LightEnitySpawner>();
+            services.AddTransient<ILightEntitySpawner<Entity>>(sp => sp.GetRequiredService<LightEnitySpawner>());
+            services.AddTransient<ILightEntitySpawner>(sp => sp.GetRequiredService<LightEnitySpawner>());
 
             return services;
         }

@@ -1,10 +1,16 @@
-﻿using GameServer.Application.Characters.Skadi;
+﻿using EntityLib.Models;
+using GameServer.Application.Characters.Skadi;
 using GameServer.Application.Components.GameObjectsComponents;
 using GameServer.Application.Components.GameObjectsComponents.HitBoxes.Meta;
 using GameServer.Application.Components.GameObjectsComponents.HitBoxes.Meta.Enums;
 using GameServer.Application.Components.GameObjectsComponents.HitBoxes.Meta.Model;
+using GameServer.Application.Services.LightEnityesSpawner;
 using GameServer.Application.Session.Services.GameObjectSpawner.Modules.Base;
+using GameServer.Domain.Core.GameObjects;
 using GameServer.Domain.Player;
+using GameServer.Domain.SessionWorld;
+using GameServer.Domain.SessionWorld.Interfaces;
+using GameServer.Domain.SessionWorld.Interfaces.LightEntitiesSpawnService;
 using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.CharacterController;
 using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.Phisycs;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +23,6 @@ namespace GameServer.Application.Session.Services.GameObjectSpawner.Modules
 {
     public class PlayerGameObjectSpawnModule : IGameObjectSpawnModule<Player>
     {
-
         private readonly IServiceProvider serviceProvider;
 
         public PlayerGameObjectSpawnModule(IServiceProvider serviceProvider)
@@ -25,10 +30,10 @@ namespace GameServer.Application.Session.Services.GameObjectSpawner.Modules
             this.serviceProvider = serviceProvider;
         }
 
-        public void Configure(Player gameObject)
+        public void Configure(GameRoom gameRoom,Player gameObject)
         {
             HitBoxComponent hitBox = CreateHitBoxComponent();
-            CharacterController characterController = CreateCharacterController(gameObject);
+            CharacterController characterController = CreateCharacterController(gameRoom, gameObject);
             VelocityComponent velocityComponent = CreateVelocityComponent();
 
             gameObject.AddComponent(velocityComponent);
@@ -41,9 +46,11 @@ namespace GameServer.Application.Session.Services.GameObjectSpawner.Modules
             return  new VelocityComponent();
         }
 
-        private CharacterController CreateCharacterController(Player gameObject)
+        private CharacterController CreateCharacterController(GameRoom gameRoom, Player gameObject)
         {
-            return  ActivatorUtilities.CreateInstance<SkadiController>(serviceProvider);
+            var resources = serviceProvider.GetService<ISessionStaticResources>();
+            var ligthEntitySpawner = (ILightEntitySpawner<Entity>)gameRoom.LightEntitySpawner;
+            return  ActivatorUtilities.CreateInstance<SkadiController>(serviceProvider, ligthEntitySpawner);
         }
 
         private HitBoxComponent CreateHitBoxComponent()

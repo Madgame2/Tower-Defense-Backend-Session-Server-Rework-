@@ -1,4 +1,5 @@
-﻿using GameServer.Navigation.Builder;
+﻿using GameServer.Navigation.Agent.Tools.AgentProcessor;
+using GameServer.Navigation.Builder;
 using GameServer.Navigation.Builder.Interfaces;
 using GameServer.Navigation.Builder.Staps.Regions;
 using GameServer.Navigation.Builder.Staps.Regions.Alghoritms;
@@ -14,6 +15,8 @@ namespace GameServer.Navigation.Core.ExtentionsMethods
     {
         public static void AddNavLibCoreServices(this IServiceCollection services)
         {
+            services.AddSingleton<NavigatioAgentProcessor>();
+
             services.AddSingleton<ConnectedHeightfieldRegionBuilder>();
             services.AddSingleton<IRegionPartitioner, MonotoneRegionPartitioner>();
             services.AddSingleton<INavMeshBuildPipline, NavMeshBuildPipeline>();

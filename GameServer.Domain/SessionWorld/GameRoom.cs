@@ -1,5 +1,7 @@
-﻿using GameServer.Domain.ColliderSystem.Core;
+﻿using GameServer.Application.Session.Services.GameObjectSpawner.Modules.Base;
+using GameServer.Domain.ColliderSystem.Core;
 using GameServer.Domain.ColliderSystem.Enum;
+using GameServer.Domain.NPC.Factory;
 using GameServer.Domain.Player;
 using GameServer.Domain.Services.EventQueue.EventQueueRegester.Interfaces;
 using GameServer.Domain.Services.EventQueue.interfaces;
@@ -48,6 +50,7 @@ namespace GameServer.Domain.SessionWorld
         private readonly IReplicationRegistry _replicationRegistry;
         private readonly IEventQueueRegistry _EventQueueRegester;
         private readonly INavigationWorld _navWorld;
+        private readonly INpcFactory _npcFactory;
 
         private ReplicationLog _logs;
 
@@ -59,6 +62,8 @@ namespace GameServer.Domain.SessionWorld
         public IGameObjectSpawner GameObjectSpawner { get => _gameObjectSpawner; }
         public IWorldQueryService worldQueryService { get => _worldQueryService; }
         public INavigationWorld NavWorld { get=> _navWorld; }
+        public ILightEntitySpawner LightEntitySpawner { get=> _lightEntitySpawner; }
+        public INpcFactory NpcFactory { get => _npcFactory; }
 
         public SessionChunkGenerator ChunkGenerator
         {
@@ -90,7 +95,9 @@ namespace GameServer.Domain.SessionWorld
             IIndexStorage indexStorage,
             IEventQueueRegistry eventRegester,
             INavigationWorld navigationWorld,
-            IEnumerable<IObjectHandler> handlers)
+            INpcFactory npcFactory,
+            IEnumerable<IObjectHandler> handlers
+            )
         {
             _chunksSettings = chunksSettings;
             _packetRouter = packetRouter;
@@ -102,6 +109,7 @@ namespace GameServer.Domain.SessionWorld
             _objectRegesterContext = regesterContext;
             _EventQueueRegester = eventRegester;
             _navWorld = navigationWorld;
+            _npcFactory = npcFactory;
 
             _chunkStorage = chunkStorage;
             _playersStorage = playersStorage;

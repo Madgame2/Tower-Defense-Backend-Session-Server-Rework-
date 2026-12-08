@@ -7,6 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Folder Include="Agent\Tools\AgentProcessor\Новая папка\" />
+    <Folder Include="Agent\Tools\Exceptions\" />
     <Folder Include="Builder\Staps\CountourGeneration\Approximation\Planer\" />
     <Folder Include="Core\World\" />
   </ItemGroup>

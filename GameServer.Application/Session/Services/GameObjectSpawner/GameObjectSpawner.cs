@@ -1,5 +1,6 @@
 ﻿using GameServer.Application.Session.Services.GameObjectSpawner.Modules.Base;
 using GameServer.Domain.Core.GameObjects;
+using GameServer.Domain.SessionWorld;
 using GameServer.Domain.SessionWorld.Interfaces;
 using GameServer.GameObjectComponentsAndServices.GameObjectsComponents.Transform;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,11 +13,16 @@ namespace GameServer.Application.Session.Services.GameObjectSpawner
     public class GameObjectSpawner : IGameObjectSpawner
     {
         private readonly IServiceProvider _serviceProvider;
-
+        private GameRoom _room;
 
         public GameObjectSpawner(IServiceProvider serviceProvider)
         {
             _serviceProvider = serviceProvider;
+        }
+
+        public void Init(GameRoom gameRoom)
+        {
+            _room = gameRoom;
         }
 
         public T Spawn<T>() where T : GameObject
@@ -33,7 +39,7 @@ namespace GameServer.Application.Session.Services.GameObjectSpawner
             var modules = _serviceProvider.GetServices<IGameObjectSpawnModule<T>>();
 
             foreach (var module in modules)
-                module.Configure(gameObject);
+                module.Configure(_room,gameObject);
 
             return gameObject;
         }
@@ -73,7 +79,7 @@ namespace GameServer.Application.Session.Services.GameObjectSpawner
                 .GetServices<IGameObjectSpawnModule<T>>();
 
             foreach (var module in modules)
-                module.Configure(gameObject);
+                module.Configure(_room, gameObject);
 
             return gameObject;
         }

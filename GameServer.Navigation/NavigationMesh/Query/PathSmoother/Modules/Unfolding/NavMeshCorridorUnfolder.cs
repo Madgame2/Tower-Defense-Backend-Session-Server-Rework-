@@ -68,7 +68,7 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathSmoother.Modules.Unfold
                 Vector3 goal3D = portals[^1].EdgeStart;
                 Vector2 goal2D = NavMeshGeometry.MapPointToUnfoldedTriangle(goal3D, current3D, current2D);
 
-                unfoldedPortals[^1] = new UnfoldedNavMeshPortal(goal2D, goal2D, goal3D, goal3D);
+                unfoldedPortals[portalCount - 1] = new UnfoldedNavMeshPortal(goal2D, goal2D, goal3D, goal3D);
 
                 UnfoldedNavMeshCorridor result = new UnfoldedNavMeshCorridor(unfoldedTriangles, triangleCount, unfoldedPortals, portalCount, start2D, goal2D, start3D, goal3D);
                 unfoldedTriangles = null;

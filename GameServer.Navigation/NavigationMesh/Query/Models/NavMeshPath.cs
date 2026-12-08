@@ -7,7 +7,7 @@ using System.Text;
 namespace GameServer.Navigation.NavigationMesh.Query.Models
 {
 
-    internal sealed class NavMeshPath : IDisposable
+    public sealed class NavMeshPath : IDisposable
     {
         private Vector3[]? _corners;
         private readonly int _count;

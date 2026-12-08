@@ -1,4 +1,5 @@
-﻿using GameServer.Application.Session.Navigation.Convertors;
+﻿using GameServer.Application.Session.Navigation.Agents;
+using GameServer.Application.Session.Navigation.Convertors;
 using GameServer.Domain.Services.Navigation;
 using GameServer.Navigation.Builder;
 using GameServer.Navigation.Builder.Staps.Voxelization.Meta;
@@ -28,6 +29,8 @@ namespace GameServer.Application.Session.Navigation.ExtentionMethods
 
             services.AddTransient<INavigationWorld>(sp =>
                 sp.GetRequiredService<NavigationWorld>());
+
+            services.AddSingleton<StatelesNavAgent>();
 
             return services;
         }

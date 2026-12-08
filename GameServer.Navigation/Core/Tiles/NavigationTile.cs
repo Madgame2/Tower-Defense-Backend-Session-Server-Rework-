@@ -2,6 +2,7 @@
 using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh;
 using GameServer.Navigation.NavigationMesh.Query;
+using GameServer.Navigation.NavigationMesh.Query.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -24,6 +25,24 @@ namespace GameServer.Navigation.Core.Tiles
             TileState = tileState;
             NavMesh = navMesh;
             Query = new NavMeshQuery(navMesh);
+
+        }
+
+        public void GetPath(Vector3 from, Vector3 to, Span<Vector3> result, out int count)
+        {
+            if (!Query.TryGetPath(from, to, out var navMeshPath))
+                throw new NoPathException();
+
+            using (navMeshPath)
+            {
+                ReadOnlySpan<Vector3> corners = navMeshPath.Corners;
+
+                if (result.Length < corners.Length)
+                    throw new ArgumentException("Result buffer is too small.", nameof(result));
+
+                corners.CopyTo(result);
+                count = corners.Length;
+            }
 
         }
     }

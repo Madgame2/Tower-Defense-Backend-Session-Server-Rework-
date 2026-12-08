@@ -1,14 +1,20 @@
-﻿using GameServer.Application.Session.Navigation.Convertors;
+﻿using GameServer.Application.Session.Navigation.Agents;
+using GameServer.Application.Session.Navigation.Agents.Context;
+using GameServer.Application.Session.Navigation.Agents.Context.Base;
+using GameServer.Application.Session.Navigation.Convertors;
 using GameServer.Application.Session.Navigation.Debug;
 using GameServer.Domain.Services.Navigation;
+using GameServer.Domain.Services.Navigation.Agent;
 using GameServer.Domain.Services.Navigation.Models;
 using GameServer.Domain.SessionWorld;
+using GameServer.Navigation.Agent.Tools.AgentProcessor;
 using GameServer.Navigation.Builder;
 using GameServer.Navigation.Builder.Interfaces;
 using GameServer.Navigation.Builder.Staps.CountourGeneration.SnapShot;
 using GameServer.Navigation.Core.Tiles;
 using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh;
+using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -20,15 +26,25 @@ namespace GameServer.Navigation.Core.World
     {
         private readonly NavigationChunkDataConverter _chaunkDataConverter;
         private readonly INavMeshBuildPipline _navMeshBuildPipline;
+        private readonly IServiceProvider _serviceProvider;
+
+
+
+        //TEMP
+        private NavigatioAgentProcessor _singlitonProcessor;
 
         private GameRoom _linkedRoom;
 
         public NavigationWorld(
             NavigationChunkDataConverter chunkDataConverter,
-            INavMeshBuildPipline buildPipline)
+            INavMeshBuildPipline buildPipline,
+            IServiceProvider serviceProvider)
         {
             _chaunkDataConverter = chunkDataConverter;
             _navMeshBuildPipline = buildPipline;
+            _serviceProvider = serviceProvider;
+
+            _singlitonProcessor = ActivatorUtilities.CreateInstance<NavigatioAgentProcessor>(serviceProvider, this);
         }
 
         public void Initialize(GameRoom room)
@@ -90,6 +106,19 @@ namespace GameServer.Navigation.Core.World
             return GetContoursSnapshotAsync(
                 (int)tilePosition.X,
                 (int)tilePosition.Y);
+        }
+
+        public INavigationAgent GetStatelessNavAgent<T>(Func<T> contextFactory, out T createdContext)
+            where T : INavAgentContext
+        {
+            createdContext = contextFactory();
+
+            return new StatelesNavAgent(_singlitonProcessor);
+        }
+
+        public INavigationAgent CreateStatefullNavAgent()
+        {
+            throw new NotImplementedException();
         }
     }
 }

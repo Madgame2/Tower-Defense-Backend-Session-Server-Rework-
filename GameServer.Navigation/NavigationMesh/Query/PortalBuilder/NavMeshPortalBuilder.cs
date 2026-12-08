@@ -46,6 +46,10 @@ namespace GameServer.Navigation.NavigationMesh.Query.PortalBuilder
                     }
 
                     navMesh.GetTriangleEdge(transition.TriangleA, transition.EdgeA, out Vector3 edgeStart, out Vector3 edgeEnd);
+                    navMesh.GetTriangleEdge(transition.TriangleB, transition.EdgeB, out Vector3 edgeBStart, out Vector3 edgeBEnd);
+
+                    float directError = Vector3.Distance(edgeStart, edgeBStart) + Vector3.Distance(edgeEnd, edgeBEnd);
+                    float reverseError = Vector3.Distance(edgeStart, edgeBEnd) + Vector3.Distance(edgeEnd, edgeBStart);
 
                     portals[i + 1] = new NavMeshPortal(edgeStart, edgeEnd);
                 }

@@ -328,31 +328,6 @@ namespace GameServer.Navigation.Builder.Staps.Regions.Alghoritms
                     }
                 }
 
-
-                Console.WriteLine(
-    "[RegionPartitioner Debug]\n" +
-
-    $"Walkable Spans: {walkableSpanCount}\n" +
-    $"Null Spans: {nullSpanCount}\n" +
-
-    $"Total Sweeps: {totalSweeps}\n" +
-    $"Max Sweeps Per Row: {maxSweepsPerRow}\n" +
-    $"Max Created Regions Per Row: {maxCreatedRegionsPerRow}\n" +
-
-    $"West No Connection: {westNoConnection}\n" +
-    $"West Single Connection: {westSingleConnection}\n" +
-    $"West Multiple Connections: {westMultipleConnections}\n" +
-
-    $"West Sweep Continuation: {westSweepContinuation}\n" +
-    $"West Reciprocal Mismatch: {westReciprocalMismatch}\n" +
-
-    $"Reused Regions: {reusedRegions}\n" +
-    $"Created Without North: {createdRegionsWithoutNorth}\n" +
-    $"Created With Ambiguous North: {createdRegionsWithAmbiguousNorth}\n" +
-    $"Created With Shared North: {createdRegionsWithSharedNorth}\n" +
-
-    $"Final Region Count: {regionCount}");
-
                 return regionCount;
 
             }

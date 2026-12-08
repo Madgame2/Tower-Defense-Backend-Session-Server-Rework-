@@ -31,6 +31,27 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
             if ((uint)goalTriangleIndex >= (uint)triangleCount)
                 throw new ArgumentOutOfRangeException(nameof(goalTriangleIndex));
 
+
+            int debugTriangleIndex = 136;
+            for (byte edgeIndex = 0; edgeIndex < 3; edgeIndex++)
+            {
+                _navMesh.GetTriangleEdge(debugTriangleIndex, edgeIndex, out Vector3 edgeStart, out Vector3 edgeEnd);
+
+                int neighborCount = _navMesh.GetNeighborCount(debugTriangleIndex, edgeIndex);
+
+                Console.WriteLine($"========== TRIANGLE {debugTriangleIndex} EDGE {edgeIndex} ==========");
+                Console.WriteLine($"Edge: {edgeStart} -> {edgeEnd}");
+                Console.WriteLine($"Neighbor Count: {neighborCount}");
+
+                for (int i = 0; i < neighborCount; i++)
+                {
+                    _navMesh.GetNeighbor(debugTriangleIndex, edgeIndex, i, out int neighborTriangle, out byte neighborEdge);
+
+                    Console.WriteLine($"Neighbor: Triangle {neighborTriangle}, Edge {neighborEdge}");
+                }
+            }
+
+
             if (startTriangleIndex == goalTriangleIndex)
             {
                 int[] triangles = ArrayPool<int>.Shared.Rent(1);
@@ -127,7 +148,28 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
                 if (!pathFound)
                     return false;
 
-                corridor = ReconstructPath(startTriangleIndex, goalTriangleIndex, searchNodes);
+                corridor = ReconstructPath(startTriangleIndex, goalTriangleIndex, searchNodes, triangleCount);
+
+                //int[] directTriangles = { 121, 122, 123, 133, 134, 135, 136, 137 };
+
+                //float directPathCost = 0f;
+
+                //for (int i = 0; i < directTriangles.Length - 1; i++)
+                //{
+                //    directPathCost += GetTransitionCost(directTriangles[i], directTriangles[i + 1]);
+                //}
+
+                //Console.WriteLine($"A* GScore: {searchNodes[goalTriangleIndex].GScore}");
+                //Console.WriteLine($"Direct Corridor GScore: {directPathCost}");
+
+                //Console.WriteLine("A* selected corridor:");
+
+                //foreach (int triangle in corridor.Triangles)
+                //{
+                //    Console.Write($"{triangle} -> ");
+                //}
+
+                //Console.WriteLine();
 
                 return true;
             }
@@ -137,39 +179,28 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
             }
         }
 
-        private NavMeshPathCorridor ReconstructPath(int startTriangleIndex, int goalTriangleIndex, SearchNode[] searchNodes)
+        private NavMeshPathCorridor ReconstructPath(int startTriangleIndex, int goalTriangleIndex, SearchNode[] searchNodes, int maxTriangleCount)
         {
             int triangleCount = 1;
 
             int current = goalTriangleIndex;
 
-
             while (current != startTriangleIndex)
             {
-                if ((uint)current >= (uint)searchNodes.Length)
-                {
-                    throw new InvalidOperationException(
-                        "Invalid triangle index during path reconstruction.");
-                }
+                if ((uint)current >= (uint)maxTriangleCount)
+                    throw new InvalidOperationException("Invalid triangle index during path reconstruction.");
 
-                int parent =
-                    searchNodes[current].ParentTriangleIndex;
+                int parent = searchNodes[current].ParentTriangleIndex;
 
-                if ((uint)parent >= (uint)searchNodes.Length)
-                {
-                    throw new InvalidOperationException(
-                        "Path reconstruction failed: parent not found.");
-                }
+                if ((uint)parent >= (uint)maxTriangleCount)
+                    throw new InvalidOperationException("Path reconstruction failed: parent not found.");
 
                 current = parent;
 
                 triangleCount++;
 
-                if (triangleCount > searchNodes.Length)
-                {
-                    throw new InvalidOperationException(
-                        "Cycle detected during path reconstruction.");
-                }
+                if (triangleCount > maxTriangleCount)
+                    throw new InvalidOperationException("Cycle detected during path reconstruction.");
             }
 
             int transitionCount = triangleCount - 1;

@@ -37,8 +37,8 @@
 
   <ItemGroup>
     <Folder Include="Characters\Skadi\Prefab\" />
-    <Folder Include="NPC\DebugNPC\" />
     <Folder Include="Resources\PrefabsRegesters\Projectiles\" />
+    <Folder Include="Session\Navigation\Agents\Context\Base\" />
     <Folder Include="Session\Ressources\" />
     <Folder Include="Session\Services\ReplicationService\Log\" />
     <Folder Include="Session\SessionWorld\" />

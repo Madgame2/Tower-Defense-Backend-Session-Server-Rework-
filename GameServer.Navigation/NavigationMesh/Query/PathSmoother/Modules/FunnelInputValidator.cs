@@ -12,11 +12,16 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathSmoother.Modules
 {
     internal static class FunnelInputValidator
     {
-        public static void Validate(NavMesh navMesh, NavMeshPathCorridor corridor, NavMeshPortalSequence portalSequence)
+        public static void Validate(NavMesh navMesh, NavMeshPathCorridor corridor, NavMeshPortalSequence portalSequence, Vector3 start)
         {
             ReadOnlySpan<int> triangleIndices = corridor.Triangles;
             ReadOnlySpan<NavMeshTransition> transitions = corridor.Transitions;
             ReadOnlySpan<NavMeshPortal> portals = portalSequence.Portals;
+
+            Vector3 portalStart = portals[0].EdgeStart;
+
+            if (portalStart != start)
+                throw new InvalidOperationException("Portal start differs from original start.");
 
             if (triangleIndices.Length == 0)
                 throw new InvalidOperationException("Corridor must contain at least one triangle.");
