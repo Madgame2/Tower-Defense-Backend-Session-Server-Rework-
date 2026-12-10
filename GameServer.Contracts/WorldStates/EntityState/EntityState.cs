@@ -17,6 +17,7 @@ namespace GameServer.Contracts.WorldStates.EntityState
 
         [FieldOffset(1)]
         public ProjectileState projectile;
+
         [FieldOffset(1)]
         public NpcState Npc;
 
@@ -66,7 +67,8 @@ namespace GameServer.Contracts.WorldStates.EntityState
         public static EntityState NpcSnapshot(
             uint objectID,
             Vector3 position,
-            Quaternion rotation)
+            Quaternion rotation,
+            Vector3 velocity)
         {
             return new EntityState
             {
@@ -76,6 +78,7 @@ namespace GameServer.Contracts.WorldStates.EntityState
                     ObjectId = objectID,
                     Possition = position,
                     Rotation = rotation,
+                    Velocity = velocity,
                     CurentHp = -1
                 }
             };
@@ -85,6 +88,7 @@ namespace GameServer.Contracts.WorldStates.EntityState
             uint objectID,
             Vector3 position,
             Quaternion rotation,
+            Vector3 velocity,
             float currentHp)
         {
             return new EntityState
@@ -95,6 +99,7 @@ namespace GameServer.Contracts.WorldStates.EntityState
                     ObjectId = objectID,
                     Possition = position,
                     Rotation = rotation,
+                    Velocity = velocity,
                     CurentHp = currentHp
                 }
             };

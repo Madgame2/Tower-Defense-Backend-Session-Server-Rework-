@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Folder Include="Client\Comands\" />
+    <Folder Include="UDP\Spawn\" />
   </ItemGroup>
 
 </Project>

@@ -4,7 +4,6 @@ using GameServer.Domain.Player.Components;
 using GameServer.Domain.Player.Enums;
 using GameServer.Domain.SessionWorld;
 using GameServer.Domain.SessionWorld.Interfaces.ReplicationService;
-using GameServer.Domain.SessionWorld.Interfaces.ReplicationService.Models;
 using GameServer.Domain.ValueObjects;
 using System;
 using System.Collections.Generic;

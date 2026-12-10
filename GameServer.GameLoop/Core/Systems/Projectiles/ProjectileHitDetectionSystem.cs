@@ -209,7 +209,7 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
                         out Vector3 point,
                         out Vector3 normal))
                     {
-                        _eventQueue.Enqueue(HitObjectEvent.Entity(projectileIdComponent.ObjectId, hittableIdComponent.ObjectId, TEMP_DAMAGE, point, normal));
+                        _eventQueue.Enqueue(HitObjectEvent.Entity(projectileIdComponent.ObjectId, hittableIdComponent.ObjectId, TEMP_DAMAGE, possitionComponent.Position, normal));
                     }
                 }
             }

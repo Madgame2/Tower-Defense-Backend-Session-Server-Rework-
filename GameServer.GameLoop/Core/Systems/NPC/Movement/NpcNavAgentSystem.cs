@@ -10,19 +10,19 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
 
-namespace GameServer.GameLoop.Core.Systems.NPC.NavSystems
+namespace GameServer.GameLoop.Core.Systems.NPC.Movement
 {
-    public class NpcMovmentSystem : ITickable
+    public class NpcNavAgentSystem : ITickable
     {
-        private ILogger<NpcMovmentSystem> _logger;
+        private ILogger<NpcNavAgentSystem> _logger;
         private const float TMEP_NPC_SPEED = 1f;
 
         private Filter _npcFilter;
 
         private Stash<MoveDirectionComponent> _directionStash;
-        private Stash<PossitionComponent> _positionStash;
+        private Stash<VelocityComponent> _velocityStash;
 
-        public NpcMovmentSystem(ILogger<NpcMovmentSystem> logger)
+        public NpcNavAgentSystem(ILogger<NpcNavAgentSystem> logger)
         {
             _logger = logger;
         }
@@ -32,21 +32,21 @@ namespace GameServer.GameLoop.Core.Systems.NPC.NavSystems
             _npcFilter = Filter.Create()
                 .With<NPCTag>()
                 .With<MoveDirectionComponent>()
-                .With<PossitionComponent>()
                 .Build();
 
             _directionStash = world.GetStash<MoveDirectionComponent>();
-            _positionStash = world.GetStash<PossitionComponent>();
+            _velocityStash = world.GetStash<VelocityComponent>();
         }
 
         public async Task Tick(float delta, uint tick, GameRoom world)
         {
             foreach (var npc in world.GetEnities(_npcFilter))
             {
-                ref var positionComponent = ref _positionStash.Get(npc);
                 ref var directionComponent = ref _directionStash.Get(npc);
 
-                positionComponent.Position += directionComponent.Direction * TMEP_NPC_SPEED * delta;
+                var newVelocity = directionComponent.Direction * TMEP_NPC_SPEED;
+
+                _velocityStash.Set(npc, new VelocityComponent { Velocity = newVelocity });
             }
         }
     }

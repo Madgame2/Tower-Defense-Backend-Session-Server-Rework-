@@ -13,7 +13,7 @@ namespace GameServer.Contracts.WorldStates.EntityState.Npc
         public uint ObjectId;
         public Vector3 Possition;
         public Quaternion Rotation;
-        public Vector3 Speed;
+        public Vector3 Velocity;
         public float CurentHp;
 
 
@@ -26,7 +26,7 @@ namespace GameServer.Contracts.WorldStates.EntityState.Npc
             SerializeTools.WriteUInt32(span, ref offset, ObjectId);
             SerializeTools.WriteVector3(span, ref offset, Possition);
             SerializeTools.WriteQuaternion(span, ref offset, Rotation);
-            SerializeTools.WriteVector3(span, ref offset, Speed);
+            SerializeTools.WriteVector3(span, ref offset, Velocity);
             SerializeTools.WriteSingle(span, ref offset, CurentHp);
 
             return offset;

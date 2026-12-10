@@ -14,6 +14,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -34,6 +35,7 @@ namespace GameServer.GameLoop.Core.Systems.NetworkSystems
         private Stash<PossitionComponent> _positionStash;
         private Stash<RotationComponent> _rotationStash;
         private Stash<HPComponent> _hpStash;
+        private Stash<VelocityComponent> _velocityStash;
 
         public EntitystateBroadcastSystem(IUdpSender udpSender, IConnectedClientsStorage connectedClientsStorage)
         {
@@ -61,6 +63,7 @@ namespace GameServer.GameLoop.Core.Systems.NetworkSystems
             _positionStash = world.GetStash<PossitionComponent>();
             _rotationStash = world.GetStash<RotationComponent>();
             _hpStash = world.GetStash<HPComponent>();
+            _velocityStash = world.GetStash<VelocityComponent>();
         }
 
 
@@ -85,13 +88,16 @@ namespace GameServer.GameLoop.Core.Systems.NetworkSystems
                 ref var positionComponent = ref _positionStash.Get(entity);
                 ref var rotationComponent = ref _rotationStash.Get(entity);
 
+                var entityVelocity = _velocityStash.Has(entity) ? _velocityStash.Get(entity).Velocity : Vector3.Zero;
+
                 if (!_hpStash.Has(entity))
                 {
                     _statesBuffer.Add(
                         EntityState.NpcSnapshot(
                             idComponent.ObjectId,
                             positionComponent.Position,
-                            rotationComponent.Rotation));
+                            rotationComponent.Rotation,
+                            entityVelocity));
 
                     return;
                 }
@@ -103,6 +109,7 @@ namespace GameServer.GameLoop.Core.Systems.NetworkSystems
                             idComponent.ObjectId,
                             positionComponent.Position,
                             rotationComponent.Rotation,
+                            entityVelocity,
                             hpComponent.HP));
             }
         }

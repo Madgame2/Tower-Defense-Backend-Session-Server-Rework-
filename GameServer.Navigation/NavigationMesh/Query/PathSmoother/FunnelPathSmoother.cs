@@ -33,8 +33,6 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathSmoother
 
             using UnfoldedNavMeshCorridor unfolded = NavMeshCorridorUnfolder.Unfold(navMesh, corridor, portals);
 
-            Console.WriteLine($"GOAL PORTAL AFTER UNFOLD: {unfolded.Portals[^1].EdgeStart2D}");
-
             int portalCount = unfolded.PortalCount;
 
             OrientedNavMeshPortal[]? orientedPortals = null;
@@ -47,17 +45,6 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathSmoother
                 funnelCorners = ArrayPool<FunnelCorner>.Shared.Rent(portalCount);
 
                 FunnelPortalOrienter.Build(corridor.Transitions, unfolded, portals.Portals, orientedPortals.AsSpan(0, portalCount));
-
-                Console.WriteLine("========== ORIENTED PORTALS ==========");
-
-                for (int i = 0; i < portalCount; i++)
-                {
-                    OrientedNavMeshPortal portal = orientedPortals[i];
-
-                    Console.WriteLine($"PORTAL {i}");
-                    Console.WriteLine($"Left:  {portal.Left} | 3D: {portal.Left3D}");
-                    Console.WriteLine($"Right: {portal.Right} | 3D: {portal.Right3D}");
-                }
 
                 int cornerCount = FunnelAlgorithm.Build(orientedPortals.AsSpan(0, portalCount), funnelCorners.AsSpan(0, portalCount));
 

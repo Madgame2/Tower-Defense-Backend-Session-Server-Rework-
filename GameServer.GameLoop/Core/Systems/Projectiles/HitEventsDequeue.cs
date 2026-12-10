@@ -16,6 +16,7 @@ using GameServer.СomponentsForLightweightEntities.Common;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Text;
 
 namespace GameServer.GameLoop.Core.Systems.Projectiles
@@ -56,7 +57,7 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
                 {
 
                     case HitTargetType.Entity:
-                        SendHitEvevent(tick,hitEvent.ProjectileId, hitEvent.TargetId);
+                        SendHitEvevent(tick,hitEvent.ProjectileId, hitEvent.TargetId,hitEvent.Point);
                         ProcessDamageToEntity(hitEvent.TargetId, hitEvent.Damage);
                         DeleteProjectile(hitEvent.ProjectileId);
                         break;
@@ -74,11 +75,12 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
             }
         }
 
-        private void SendHitEvevent(uint tick, uint projectileId, uint targetId)
+        private void SendHitEvevent(uint tick, uint projectileId, uint targetId, Vector3 hitPoint)
         {
             var hitPayload = new HitPayload
             {
-                TargetId = targetId
+                TargetId = targetId,
+                WorldHitPoint = hitPoint
             };
 
             var projectiPayload = new ProjectileEventPayload

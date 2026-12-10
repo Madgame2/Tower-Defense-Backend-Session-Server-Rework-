@@ -9,17 +9,16 @@ using static GameServer.Navigation.NavigationMesh.Query.PathFinder.Model.NavMesh
 
 namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
 {
-    internal class NavMeshPathfinder
+    internal sealed class NavMeshPathfinder
     {
-        private NavMesh _navMesh;
+        private readonly NavMesh _navMesh;
 
         public NavMeshPathfinder(NavMesh navMesh)
         {
-            _navMesh = navMesh;
+            _navMesh = navMesh ?? throw new ArgumentNullException(nameof(navMesh));
         }
 
-
-        public bool TryFindPath(int startTriangleIndex, int goalTriangleIndex, out NavMeshPathCorridor corridor)
+        public bool TryFindPath(int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, out NavMeshPathCorridor corridor)
         {
             corridor = null;
 
@@ -31,26 +30,8 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
             if ((uint)goalTriangleIndex >= (uint)triangleCount)
                 throw new ArgumentOutOfRangeException(nameof(goalTriangleIndex));
 
-
-            int debugTriangleIndex = 136;
-            for (byte edgeIndex = 0; edgeIndex < 3; edgeIndex++)
-            {
-                _navMesh.GetTriangleEdge(debugTriangleIndex, edgeIndex, out Vector3 edgeStart, out Vector3 edgeEnd);
-
-                int neighborCount = _navMesh.GetNeighborCount(debugTriangleIndex, edgeIndex);
-
-                Console.WriteLine($"========== TRIANGLE {debugTriangleIndex} EDGE {edgeIndex} ==========");
-                Console.WriteLine($"Edge: {edgeStart} -> {edgeEnd}");
-                Console.WriteLine($"Neighbor Count: {neighborCount}");
-
-                for (int i = 0; i < neighborCount; i++)
-                {
-                    _navMesh.GetNeighbor(debugTriangleIndex, edgeIndex, i, out int neighborTriangle, out byte neighborEdge);
-
-                    Console.WriteLine($"Neighbor: Triangle {neighborTriangle}, Edge {neighborEdge}");
-                }
-            }
-
+            if (!IsFinite(startPosition) || !IsFinite(goalPosition))
+                throw new ArgumentException("Path positions must be finite.");
 
             if (startTriangleIndex == goalTriangleIndex)
             {
@@ -61,46 +42,132 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
                 corridor = new NavMeshPathCorridor(
                     triangles,
                     1,
-                    Array.Empty<NavMeshTransition>(),
+                    Array.Empty<NavMeshPathCorridor.NavMeshTransition>(),
                     0);
 
                 return true;
             }
 
+            int slotCount = checked(triangleCount * 3);
 
-            SearchNode[] searchNodes =
-                ArrayPool<SearchNode>.Shared.Rent(triangleCount);
+            int[]? connectionOffsets = null;
+            ConnectionState[]? connections = null;
+            SearchNode[]? searchNodes = null;
 
             try
             {
-                // Инициализируем состояние каждого треугольника.
-                for (int i = 0; i < triangleCount; i++)
+                // =====================================================
+                // 1. Подсчёт всех направленных связей
+                // =====================================================
+
+                connectionOffsets = ArrayPool<int>.Shared.Rent(slotCount + 1);
+
+                int connectionCount = 0;
+
+                for (int triangleIndex = 0; triangleIndex < triangleCount; triangleIndex++)
                 {
-                    searchNodes[i] = new SearchNode(i);
+                    for (byte edgeIndex = 0; edgeIndex < 3; edgeIndex++)
+                    {
+                        int slot = triangleIndex * 3 + edgeIndex;
+
+                        connectionOffsets[slot] = connectionCount;
+
+                        int neighborCount = _navMesh.GetNeighborCount(triangleIndex, edgeIndex);
+
+                        connectionCount = checked(connectionCount + neighborCount);
+                    }
                 }
 
-                PriorityQueue<SearchNode, float> openSet = new();
+                connectionOffsets[slotCount] = connectionCount;
 
-                // Начальный узел.
-                ref SearchNode startNode =
-                    ref searchNodes[startTriangleIndex];
+                if (connectionCount == 0)
+                    return false;
 
-                startNode.GScore = 0f;
+                // =====================================================
+                // 2. Построение состояний направленных связей
+                // =====================================================
 
-                startNode.FScore = Heuristic(
-                    startTriangleIndex,
-                    goalTriangleIndex);
+                connections = ArrayPool<ConnectionState>.Shared.Rent(connectionCount);
+
+                for (int triangleIndex = 0; triangleIndex < triangleCount; triangleIndex++)
+                {
+                    for (byte edgeIndex = 0; edgeIndex < 3; edgeIndex++)
+                    {
+                        int slot = triangleIndex * 3 + edgeIndex;
+
+                        int firstConnectionIndex = connectionOffsets[slot];
+
+                        int neighborCount = connectionOffsets[slot + 1] - firstConnectionIndex;
+
+                        if (neighborCount == 0)
+                            continue;
+
+                        _navMesh.GetTriangleEdge(triangleIndex, edgeIndex, out Vector3 edgeStart, out Vector3 edgeEnd);
+
+                        Vector3 portalMidpoint = (edgeStart + edgeEnd) * 0.5f;
+
+                        for (int neighborIndex = 0; neighborIndex < neighborCount; neighborIndex++)
+                        {
+                            _navMesh.GetNeighbor(triangleIndex, edgeIndex, neighborIndex, out int neighborTriangle, out byte neighborEdge);
+
+                            if ((uint)neighborTriangle >= (uint)triangleCount)
+                                throw new InvalidOperationException($"Invalid neighbor triangle: {neighborTriangle}.");
+
+                            if (neighborEdge >= 3)
+                                throw new InvalidOperationException($"Invalid neighbor edge: {neighborEdge}.");
+
+                            int connectionIndex = firstConnectionIndex + neighborIndex;
+
+                            connections[connectionIndex] = new ConnectionState(
+                                triangleIndex,
+                                edgeIndex,
+                                neighborTriangle,
+                                neighborEdge,
+                                portalMidpoint);
+                        }
+                    }
+                }
+
+                // =====================================================
+                // 3. Инициализация поиска
+                // =====================================================
+
+                int startStateIndex = connectionCount;
+                int goalStateIndex = connectionCount + 1;
+
+                int stateCount = checked(connectionCount + 2);
+
+                searchNodes = ArrayPool<SearchNode>.Shared.Rent(stateCount);
+
+                for (int i = 0; i < stateCount; i++)
+                {
+                    searchNodes[i] = new SearchNode(
+                        float.PositiveInfinity,
+                        -1,
+                        false);
+                }
+
+                PriorityQueue<QueueEntry, float> openSet = new();
+
+                searchNodes[startStateIndex].GScore = 0f;
+
+                float startHeuristic = Vector3.Distance(startPosition, goalPosition);
 
                 openSet.Enqueue(
-                    startNode,
-                    startNode.FScore);
+                    new QueueEntry(startStateIndex, 0f),
+                    startHeuristic);
 
                 bool pathFound = false;
-                while (openSet.TryDequeue(out SearchNode queuedNode, out float currentNodeCoast))
-                {
-                    int currentTriangleIndex = queuedNode.TriangleIndex;
 
-                    ref SearchNode currentNode = ref searchNodes[currentTriangleIndex];
+                // =====================================================
+                // 4. Основной цикл A*
+                // =====================================================
+
+                while (openSet.TryDequeue(out QueueEntry queuedNode, out _))
+                {
+                    int currentStateIndex = queuedNode.StateIndex;
+
+                    ref SearchNode currentNode = ref searchNodes[currentStateIndex];
 
                     if (queuedNode.GScore != currentNode.GScore)
                         continue;
@@ -110,224 +177,295 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
 
                     currentNode.IsClosed = true;
 
-                    if (currentTriangleIndex == goalTriangleIndex)
+                    // Дошли до виртуального Goal.
+                    if (currentStateIndex == goalStateIndex)
                     {
                         pathFound = true;
                         break;
                     }
 
-                    for (byte edgeIndex = 0; edgeIndex < 3; edgeIndex++)
+                    // -------------------------------------------------
+                    // Начальное состояние
+                    // -------------------------------------------------
+
+                    if (currentStateIndex == startStateIndex)
                     {
-                        int neighborCount = _navMesh.GetNeighborCount(currentTriangleIndex, edgeIndex);
+                        ExpandConnections(
+                            startTriangleIndex,
+                            startPosition,
+                            currentNode.GScore,
+                            startStateIndex,
+                            goalPosition,
+                            connectionOffsets,
+                            connections,
+                            searchNodes,
+                            openSet);
 
-                        for (int i = 0; i < neighborCount; i++)
-                        {
-                            _navMesh.GetNeighbor(currentTriangleIndex, edgeIndex, i, out int neighborTriangle, out byte neighborEdge);
-
-                            ref SearchNode neighborNode = ref searchNodes[neighborTriangle];
-
-                            if (neighborNode.IsClosed)
-                                continue;
-
-                            float tentativeGScore = currentNode.GScore + GetTransitionCost(currentTriangleIndex, neighborTriangle);
-
-                            if (tentativeGScore >= neighborNode.GScore)
-                                continue;
-
-                            neighborNode.ParentTriangleIndex = currentTriangleIndex;
-                            neighborNode.ParentEdgeIndex = edgeIndex;
-                            neighborNode.EntryEdgeIndex = neighborEdge;
-                            neighborNode.GScore = tentativeGScore;
-                            neighborNode.FScore = tentativeGScore + Heuristic(neighborTriangle, goalTriangleIndex);
-
-                            openSet.Enqueue(neighborNode, neighborNode.FScore);
-                        }
+                        continue;
                     }
+
+                    // -------------------------------------------------
+                    // Обычное состояние: вошли через конкретную связь
+                    // -------------------------------------------------
+
+                    ConnectionState incoming = connections[currentStateIndex];
+
+                    int currentTriangleIndex = incoming.ToTriangleIndex;
+
+                    // Если попали в целевой треугольник,
+                    // добавляем переход к виртуальному Goal.
+                    if (currentTriangleIndex == goalTriangleIndex)
+                    {
+                        float tentativeGScore = currentNode.GScore + Vector3.Distance(incoming.PortalMidpoint, goalPosition);
+
+                        RelaxState(
+                            goalStateIndex,
+                            currentStateIndex,
+                            tentativeGScore,
+                            0f,
+                            searchNodes,
+                            openSet);
+
+                        continue;
+                    }
+
+                    // Продолжаем поиск через все возможные выходы.
+                    ExpandConnections(
+                        currentTriangleIndex,
+                        incoming.PortalMidpoint,
+                        currentNode.GScore,
+                        currentStateIndex,
+                        goalPosition,
+                        connectionOffsets,
+                        connections,
+                        searchNodes,
+                        openSet);
                 }
 
                 if (!pathFound)
                     return false;
 
-                corridor = ReconstructPath(startTriangleIndex, goalTriangleIndex, searchNodes, triangleCount);
+                // =====================================================
+                // 5. Восстановление NavMeshPathCorridor
+                // =====================================================
 
-                //int[] directTriangles = { 121, 122, 123, 133, 134, 135, 136, 137 };
-
-                //float directPathCost = 0f;
-
-                //for (int i = 0; i < directTriangles.Length - 1; i++)
-                //{
-                //    directPathCost += GetTransitionCost(directTriangles[i], directTriangles[i + 1]);
-                //}
-
-                //Console.WriteLine($"A* GScore: {searchNodes[goalTriangleIndex].GScore}");
-                //Console.WriteLine($"Direct Corridor GScore: {directPathCost}");
-
-                //Console.WriteLine("A* selected corridor:");
-
-                //foreach (int triangle in corridor.Triangles)
-                //{
-                //    Console.Write($"{triangle} -> ");
-                //}
-
-                //Console.WriteLine();
+                corridor = ReconstructPath(
+                    startTriangleIndex,
+                    startStateIndex,
+                    goalStateIndex,
+                    connectionCount,
+                    connections,
+                    searchNodes);
 
                 return true;
             }
             finally
             {
-                ArrayPool<SearchNode>.Shared.Return(searchNodes);
+                if (connectionOffsets is not null)
+                    ArrayPool<int>.Shared.Return(connectionOffsets);
+
+                if (connections is not null)
+                    ArrayPool<ConnectionState>.Shared.Return(connections);
+
+                if (searchNodes is not null)
+                    ArrayPool<SearchNode>.Shared.Return(searchNodes);
             }
         }
 
-        private NavMeshPathCorridor ReconstructPath(int startTriangleIndex, int goalTriangleIndex, SearchNode[] searchNodes, int maxTriangleCount)
+        // =============================================================
+        // Раскрытие всех связей текущего треугольника
+        // =============================================================
+
+        private static void ExpandConnections(int triangleIndex, Vector3 entryPosition, float currentGScore, int parentStateIndex, Vector3 goalPosition, int[] connectionOffsets, ConnectionState[] connections, SearchNode[] searchNodes, PriorityQueue<QueueEntry, float> openSet)
         {
-            int triangleCount = 1;
-
-            int current = goalTriangleIndex;
-
-            while (current != startTriangleIndex)
+            for (byte edgeIndex = 0; edgeIndex < 3; edgeIndex++)
             {
-                if ((uint)current >= (uint)maxTriangleCount)
-                    throw new InvalidOperationException("Invalid triangle index during path reconstruction.");
+                int slot = triangleIndex * 3 + edgeIndex;
 
-                int parent = searchNodes[current].ParentTriangleIndex;
+                int firstConnectionIndex = connectionOffsets[slot];
+                int endConnectionIndex = connectionOffsets[slot + 1];
 
-                if ((uint)parent >= (uint)maxTriangleCount)
-                    throw new InvalidOperationException("Path reconstruction failed: parent not found.");
+                for (int connectionIndex = firstConnectionIndex; connectionIndex < endConnectionIndex; connectionIndex++)
+                {
+                    ConnectionState connection = connections[connectionIndex];
 
-                current = parent;
+                    // Реальное расстояние внутри текущего треугольника.
+                    float transitionCost = Vector3.Distance(entryPosition, connection.PortalMidpoint);
 
-                triangleCount++;
+                    float tentativeGScore = currentGScore + transitionCost;
 
-                if (triangleCount > maxTriangleCount)
+                    // Евклидово расстояние от нового портала до цели.
+                    float heuristic = Vector3.Distance(connection.PortalMidpoint, goalPosition);
+
+                    RelaxState(
+                        connectionIndex,
+                        parentStateIndex,
+                        tentativeGScore,
+                        heuristic,
+                        searchNodes,
+                        openSet);
+                }
+            }
+        }
+
+        // =============================================================
+        // Обновление состояния поиска
+        // =============================================================
+
+        private static void RelaxState(int stateIndex, int parentStateIndex, float tentativeGScore, float heuristic, SearchNode[] searchNodes, PriorityQueue<QueueEntry, float> openSet)
+        {
+            ref SearchNode node = ref searchNodes[stateIndex];
+
+            if (node.IsClosed)
+                return;
+
+            if (tentativeGScore >= node.GScore)
+                return;
+
+            node.GScore = tentativeGScore;
+            node.ParentStateIndex = parentStateIndex;
+
+            float fScore = tentativeGScore + heuristic;
+
+            openSet.Enqueue(
+                new QueueEntry(stateIndex, tentativeGScore),
+                fScore);
+        }
+
+        // =============================================================
+        // Восстановление маршрута
+        // =============================================================
+
+        private static NavMeshPathCorridor ReconstructPath(int startTriangleIndex, int startStateIndex, int goalStateIndex, int connectionCount, ConnectionState[] connections, SearchNode[] searchNodes)
+        {
+            int transitionCount = 0;
+
+            int currentStateIndex = searchNodes[goalStateIndex].ParentStateIndex;
+
+            // Сначала определяем количество переходов.
+            while (currentStateIndex != startStateIndex)
+            {
+                if ((uint)currentStateIndex >= (uint)connectionCount)
+                    throw new InvalidOperationException("Path reconstruction failed: invalid parent state.");
+
+                transitionCount++;
+
+                if (transitionCount > connectionCount)
                     throw new InvalidOperationException("Cycle detected during path reconstruction.");
+
+                currentStateIndex = searchNodes[currentStateIndex].ParentStateIndex;
             }
 
-            int transitionCount = triangleCount - 1;
+            int triangleCount = transitionCount + 1;
 
-            int[] triangles =
-    ArrayPool<int>.Shared.Rent(triangleCount);
+            int[]? triangles = ArrayPool<int>.Shared.Rent(triangleCount);
 
-            NavMeshTransition[] transitions =
+            NavMeshPathCorridor.NavMeshTransition[]? transitions =
                 transitionCount > 0
-                    ? ArrayPool<NavMeshTransition>.Shared.Rent(transitionCount)
-                    : Array.Empty<NavMeshTransition>();
+                    ? ArrayPool<NavMeshPathCorridor.NavMeshTransition>.Shared.Rent(transitionCount)
+                    : null;
 
             try
             {
                 int trianglePosition = triangleCount - 1;
                 int transitionPosition = transitionCount - 1;
 
-                current = goalTriangleIndex;
+                currentStateIndex = searchNodes[goalStateIndex].ParentStateIndex;
 
-                triangles[trianglePosition--] = current;
-
-                while (current != startTriangleIndex)
+                while (currentStateIndex != startStateIndex)
                 {
-                    SearchNode node = searchNodes[current];
+                    ConnectionState connection = connections[currentStateIndex];
 
-                    int parent = node.ParentTriangleIndex;
+                    triangles[trianglePosition--] = connection.ToTriangleIndex;
 
-                    byte parentEdge = node.ParentEdgeIndex;
-                    byte entryEdge = node.EntryEdgeIndex;
+                    transitions![transitionPosition--] = new NavMeshPathCorridor.NavMeshTransition(
+                        connection.FromTriangleIndex,
+                        connection.FromEdgeIndex,
+                        connection.ToTriangleIndex,
+                        connection.ToEdgeIndex);
 
-                    transitions[transitionPosition--] = new NavMeshTransition(parent, parentEdge, current, entryEdge);
-
-                    current = parent;
-
-                    triangles[trianglePosition--] = current;
+                    currentStateIndex = searchNodes[currentStateIndex].ParentStateIndex;
                 }
 
-                NavMeshPathCorridor corridor = new(triangles, triangleCount, transitions, transitionCount);
+                triangles[0] = startTriangleIndex;
+
+                NavMeshPathCorridor result = new NavMeshPathCorridor(
+                    triangles,
+                    triangleCount,
+                    transitions ?? Array.Empty<NavMeshPathCorridor.NavMeshTransition>(),
+                    transitionCount);
 
                 triangles = null;
                 transitions = null;
 
-                return corridor;
+                return result;
             }
             finally
             {
-                if (triangles != null && triangles.Length > 0)
-                {
+                if (triangles is not null)
                     ArrayPool<int>.Shared.Return(triangles);
-                }
 
-                if (transitions != null && transitions.Length > 0)
-                {
-                    ArrayPool<NavMeshTransition>.Shared.Return(transitions);
-                }
+                if (transitions is not null)
+                    ArrayPool<NavMeshPathCorridor.NavMeshTransition>.Shared.Return(transitions);
             }
         }
 
-        private float GetTransitionCost(int currentTriangleIndex, int neighborTriangleIndex)
+        // =============================================================
+        // Models
+        // =============================================================
+
+        private readonly struct ConnectionState
         {
-            Vector3 currentCenter =
-    _navMesh.GetTriangleCenter(currentTriangleIndex);
+            public readonly int FromTriangleIndex;
+            public readonly byte FromEdgeIndex;
 
-            Vector3 neighborCenter =
-                _navMesh.GetTriangleCenter(neighborTriangleIndex);
+            public readonly int ToTriangleIndex;
+            public readonly byte ToEdgeIndex;
 
-            return Vector3.Distance(
-                currentCenter,
-                neighborCenter);
-        }
+            public readonly Vector3 PortalMidpoint;
 
-        private float Heuristic(
-    int currentTriangleIndex,
-    int goalTriangleIndex)
-        {
-            Vector3 currentCenter =
-                _navMesh.GetTriangleCenter(currentTriangleIndex);
+            public ConnectionState(int fromTriangleIndex, byte fromEdgeIndex, int toTriangleIndex, byte toEdgeIndex, Vector3 portalMidpoint)
+            {
+                FromTriangleIndex = fromTriangleIndex;
+                FromEdgeIndex = fromEdgeIndex;
 
-            Vector3 goalCenter =
-                _navMesh.GetTriangleCenter(goalTriangleIndex);
+                ToTriangleIndex = toTriangleIndex;
+                ToEdgeIndex = toEdgeIndex;
 
-            return Vector3.Distance(
-                currentCenter,
-                goalCenter);
+                PortalMidpoint = portalMidpoint;
+            }
         }
 
         private struct SearchNode
         {
-            private const byte InvalidEdgeIndex = byte.MaxValue;
-
-
-            // Треугольник, которому соответствует узел.
-            public int TriangleIndex;
-
-            // Родительский треугольник.
-            public int ParentTriangleIndex;
-
-            // Ребро родительского треугольника,
-            // через которое мы перешли.
-            public byte ParentEdgeIndex;
-
-            // Ребро текущего треугольника,
-            // через которое мы вошли.
-            public byte EntryEdgeIndex;
-
-            // Стоимость пути от начала до текущего узла.
             public float GScore;
-
-            // Общая оценка: GScore + Heuristic.
-            public float FScore;
-
-            // Был ли узел уже обработан.
+            public int ParentStateIndex;
             public bool IsClosed;
 
-            public SearchNode(int triangleIndex)
+            public SearchNode(float gScore, int parentStateIndex, bool isClosed)
             {
-                TriangleIndex = triangleIndex;
-
-                ParentTriangleIndex = -1;
-                ParentEdgeIndex = InvalidEdgeIndex;
-                EntryEdgeIndex = InvalidEdgeIndex;
-
-                GScore = float.PositiveInfinity;
-                FScore = float.PositiveInfinity;
-
-                IsClosed = false;
+                GScore = gScore;
+                ParentStateIndex = parentStateIndex;
+                IsClosed = isClosed;
             }
         }
+
+        private readonly struct QueueEntry
+        {
+            public readonly int StateIndex;
+            public readonly float GScore;
+
+            public QueueEntry(int stateIndex, float gScore)
+            {
+                StateIndex = stateIndex;
+                GScore = gScore;
+            }
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+        }
     }
+
 }

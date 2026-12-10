@@ -3,6 +3,7 @@ using GameServer.GameLoop.Core.Systems;
 using GameServer.GameLoop.Core.Systems.GamePlay;
 using GameServer.GameLoop.Core.Systems.NetworkSystems;
 using GameServer.GameLoop.Core.Systems.NPC._TEMP;
+using GameServer.GameLoop.Core.Systems.NPC.Movement;
 using GameServer.GameLoop.Core.Systems.NPC.NavSystems;
 using GameServer.GameLoop.Core.Systems.Physical;
 using GameServer.GameLoop.Core.Systems.Projectiles;
@@ -40,8 +41,9 @@ namespace GameServer.GameLoop.Core
 
             Register<_TempNPCSpawnSystem>();
             Register<NpcAiControllerSystem>();
-            Register<NpcMovmentSystem>();
-
+            Register<NpcNavAgentSystem>();
+            Register<NpcVelocityApplySystem>();
+            Register<_TempRotateSystem>();
 
             Register<ProjectileMoveSystem>();
             Register<SyncProjectileRotationSystem>();

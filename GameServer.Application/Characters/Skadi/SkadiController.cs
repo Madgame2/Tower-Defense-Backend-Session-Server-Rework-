@@ -174,6 +174,7 @@ namespace GameServer.Application.Characters.Skadi
 
             gameRoom.ObjectRegistry.Add(entity);
 
+            var arrowId= ((Player)player).LinkedRoom.GetStash<IDComponent>().Get(entity).ObjectId;
             //var idComponent = gameRoom.GetStash<IDComponent>().Get(entity);
             //var positionComponent = gameRoom.GetStash<PossitionComponent>().Get(entity);
             //var rotationComponent = gameRoom.GetStash<RotationComponent>().Get(entity);
