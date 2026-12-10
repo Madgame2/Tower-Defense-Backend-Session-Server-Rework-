@@ -12,6 +12,8 @@ using GameServer.Navigation.Builder;
 using GameServer.Navigation.Builder.Interfaces;
 using GameServer.Navigation.Builder.Staps.CountourGeneration.SnapShot;
 using GameServer.Navigation.Core.Tiles;
+using GameServer.Navigation.Core.Tiles.Links;
+using GameServer.Navigation.Core.Tiles.Links.Meta;
 using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +26,9 @@ namespace GameServer.Navigation.Core.World
 {
     public class NavigationWorld : INavigationWorld, IGameRoomNavigationDebugService
     {
+        private readonly Dictionary<NavTileBoundaryKey, NavTileBoundary> _boundaries = new();
+
+
         private readonly NavigationChunkDataConverter _chaunkDataConverter;
         private readonly INavMeshBuildPipline _navMeshBuildPipline;
         private readonly IServiceProvider _serviceProvider;

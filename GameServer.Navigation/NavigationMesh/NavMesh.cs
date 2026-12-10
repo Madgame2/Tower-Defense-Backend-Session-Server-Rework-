@@ -267,6 +267,27 @@ namespace GameServer.Navigation.NavigationMesh
         // Triangle edges
         // =====================================================
 
+        public void GetBoundaryEdges(Span<NavMeshBoundaryEdge> result, out int count)
+        {
+            count = 0;
+
+            for (int triangleIndex = 0; triangleIndex < TriangleCount; triangleIndex++)
+            {
+                for (int edgeIndex = 0; edgeIndex < EdgesPerTriangle; edgeIndex++)
+                {
+                    if (GetNeighborCount(triangleIndex, edgeIndex) > 0)
+                        continue;
+
+                    if (count >= result.Length)
+                        throw new ArgumentException("Result buffer is too small.", nameof(result));
+
+                    GetTriangleEdge(triangleIndex, edgeIndex, out Vector3 start, out Vector3 end);
+
+                    result[count++] = new NavMeshBoundaryEdge(triangleIndex, edgeIndex, start, end);
+                }
+            }
+        }
+
         public int GetNeighborCount(
     int triangleIndex,
     int edgeIndex)

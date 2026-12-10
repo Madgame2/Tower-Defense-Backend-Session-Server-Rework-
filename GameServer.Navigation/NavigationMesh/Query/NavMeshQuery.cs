@@ -52,6 +52,10 @@ namespace GameServer.Navigation.NavigationMesh.Query
             return true;
         }
 
+        public bool TryCalculatePathCost(NavMeshQueryPoint from, NavMeshQueryPoint to, out float cost)
+        {
+            return _pathFinder.TryCalculatePathCost(from.TriangleIndex, to.TriangleIndex, from.Position, to.Position, out cost);
+        }
 
         public bool TryFindContainingTriangle(Vector3 position, out int triangleIndex)
         {

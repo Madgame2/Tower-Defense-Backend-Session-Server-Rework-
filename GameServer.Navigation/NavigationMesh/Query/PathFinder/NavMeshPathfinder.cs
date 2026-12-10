@@ -18,9 +18,24 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
             _navMesh = navMesh ?? throw new ArgumentNullException(nameof(navMesh));
         }
 
+        public bool TryCalculatePathCost(int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, out float cost)
+        {
+            return TrySearch(startTriangleIndex, goalTriangleIndex, startPosition, goalPosition, false, out _, out cost);
+        }
+
         public bool TryFindPath(int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, out NavMeshPathCorridor corridor)
         {
+            return TrySearch(startTriangleIndex, goalTriangleIndex, startPosition, goalPosition, true, out corridor, out _);
+        }
+
+        // =============================================================
+        // Раскрытие всех связей текущего треугольника
+        // =============================================================
+
+        private bool TrySearch(int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, bool reconstructCorridor, out NavMeshPathCorridor corridor, out float cost)
+        {
             corridor = null;
+            cost = float.PositiveInfinity;
 
             int triangleCount = _navMesh.TriangleCount;
 
@@ -35,15 +50,16 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
 
             if (startTriangleIndex == goalTriangleIndex)
             {
-                int[] triangles = ArrayPool<int>.Shared.Rent(1);
+                cost = Vector3.Distance(startPosition, goalPosition);
 
-                triangles[0] = startTriangleIndex;
 
-                corridor = new NavMeshPathCorridor(
-                    triangles,
-                    1,
-                    Array.Empty<NavMeshPathCorridor.NavMeshTransition>(),
-                    0);
+                if (reconstructCorridor)
+                {
+                    int[] triangles = ArrayPool<int>.Shared.Rent(1);
+                    triangles[0] = startTriangleIndex;
+
+                    corridor = new NavMeshPathCorridor(triangles, 1, Array.Empty<NavMeshPathCorridor.NavMeshTransition>(), 0);
+                }
 
                 return true;
             }
@@ -249,13 +265,12 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
                 // 5. Восстановление NavMeshPathCorridor
                 // =====================================================
 
-                corridor = ReconstructPath(
-                    startTriangleIndex,
-                    startStateIndex,
-                    goalStateIndex,
-                    connectionCount,
-                    connections,
-                    searchNodes);
+                cost = searchNodes[goalStateIndex].GScore;
+
+                if (reconstructCorridor)
+                {
+                    corridor = ReconstructPath(startTriangleIndex, startStateIndex, goalStateIndex, connectionCount, connections, searchNodes);
+                }
 
                 return true;
             }
@@ -271,10 +286,6 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
                     ArrayPool<SearchNode>.Shared.Return(searchNodes);
             }
         }
-
-        // =============================================================
-        // Раскрытие всех связей текущего треугольника
-        // =============================================================
 
         private static void ExpandConnections(int triangleIndex, Vector3 entryPosition, float currentGScore, int parentStateIndex, Vector3 goalPosition, int[] connectionOffsets, ConnectionState[] connections, SearchNode[] searchNodes, PriorityQueue<QueueEntry, float> openSet)
         {
