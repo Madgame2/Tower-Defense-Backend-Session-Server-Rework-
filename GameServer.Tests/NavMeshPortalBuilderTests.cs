@@ -1,5 +1,5 @@
-﻿using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Models;
-using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+﻿using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Tracer.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate.Models;
 using GameServer.Navigation.NavigationMesh;
 using GameServer.Navigation.NavigationMesh.Data;
 using GameServer.Navigation.NavigationMesh.Query.PathFinder.Model;

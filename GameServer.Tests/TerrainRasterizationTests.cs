@@ -1,6 +1,6 @@
-﻿using GameServer.Navigation.Builder.Staps.Voxelization;
-using GameServer.Navigation.Builder.Staps.Voxelization.Meta;
-using GameServer.Navigation.Builder.Staps.Voxelization.Models;
+﻿using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Voxelization;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Voxelization.Meta;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Voxelization.Models;
 using GameServer.Navigation.Core.Geometry.HitBox;
 using GameServer.Navigation.Core.Geometry.HitBox.Meta;
 using GameServer.Navigation.Core.Geometry.HitBox.Models;

@@ -5,18 +5,56 @@ using System.Text;
 
 namespace GameServer.Navigation.Core.Tiles.Links.Meta
 {
-    public readonly record struct NavTileBoundaryKey(NavTileCoordinates Tile, NavTileDirection Direction)
+    public enum NavTileBoundaryAxis : byte
     {
-        public static NavTileBoundaryKey Create(NavTileCoordinates tile, NavTileDirection direction)
+        X,
+        Z
+    }
+
+    public readonly record struct NavTileBoundaryKey(
+        NavTileCoordinates FirstTile,
+        NavTileBoundaryAxis Axis)
+    {
+        public NavTileCoordinates SecondTile => Axis switch
+        {
+            NavTileBoundaryAxis.X =>
+                new NavTileCoordinates(FirstTile.X + 1, FirstTile.Z),
+
+            NavTileBoundaryAxis.Z =>
+                new NavTileCoordinates(FirstTile.X, FirstTile.Z + 1),
+
+            _ => throw new ArgumentOutOfRangeException()
+        };
+
+        public static NavTileBoundaryKey Create(
+            NavTileCoordinates tile,
+            NavTileDirection direction)
         {
             return direction switch
             {
-                NavTileDirection.West => new NavTileBoundaryKey(new NavTileCoordinates(tile.X - 1, tile.Z), NavTileDirection.East),
-                NavTileDirection.South => new NavTileBoundaryKey(new NavTileCoordinates(tile.X, tile.Z - 1), NavTileDirection.North),
-                NavTileDirection.East => new NavTileBoundaryKey(tile, NavTileDirection.East),
-                NavTileDirection.North => new NavTileBoundaryKey(tile, NavTileDirection.North),
+                NavTileDirection.West =>
+                    new NavTileBoundaryKey(
+                        new NavTileCoordinates(tile.X - 1, tile.Z),
+                        NavTileBoundaryAxis.X),
+
+                NavTileDirection.East =>
+                    new NavTileBoundaryKey(
+                        tile,
+                        NavTileBoundaryAxis.X),
+
+                NavTileDirection.South =>
+                    new NavTileBoundaryKey(
+                        new NavTileCoordinates(tile.X, tile.Z - 1),
+                        NavTileBoundaryAxis.Z),
+
+                NavTileDirection.North =>
+                    new NavTileBoundaryKey(
+                        tile,
+                        NavTileBoundaryAxis.Z),
+
                 _ => throw new ArgumentOutOfRangeException(nameof(direction))
             };
+
         }
     }
 }

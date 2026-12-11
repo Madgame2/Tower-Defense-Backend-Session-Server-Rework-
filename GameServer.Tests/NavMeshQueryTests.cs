@@ -1,5 +1,5 @@
-﻿using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Models;
-using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+﻿using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Tracer.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate.Models;
 using GameServer.Navigation.Core.Tiles;
 using GameServer.Navigation.NavigationMesh;
 using GameServer.Navigation.NavigationMesh.Data;
@@ -28,6 +28,7 @@ namespace GameServer.Tests
             Vector3 position = new(2f, 0f, 2f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -47,6 +48,7 @@ namespace GameServer.Tests
             Vector3 position = new(20f, 0f, 20f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -67,6 +69,7 @@ namespace GameServer.Tests
             Vector3 position = new(5f, 0f, 0f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -93,6 +96,7 @@ namespace GameServer.Tests
             Vector3 position = new(2f, 8.5f, 2f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 3f,
                 out int triangleIndex);
@@ -113,6 +117,7 @@ namespace GameServer.Tests
             Vector3 position = new(2f, 5f, 2f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 2f,
                 out int triangleIndex);
@@ -133,6 +138,7 @@ namespace GameServer.Tests
             Vector3 position = new(2f, 100f, 2f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -167,6 +173,7 @@ namespace GameServer.Tests
                 2f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -192,6 +199,7 @@ namespace GameServer.Tests
                 100000f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -227,6 +235,7 @@ namespace GameServer.Tests
                 2f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -247,6 +256,7 @@ namespace GameServer.Tests
             Vector3 position = new(100f, 0f, 100f);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -278,6 +288,7 @@ namespace GameServer.Tests
             Vector3 position = new(x, y, z);
 
             bool result = tile.Query.TryFindContainingTriangle(
+                navMesh,
                 position,
                 out int triangleIndex);
 
@@ -300,6 +311,7 @@ namespace GameServer.Tests
 
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 tile.Query.TryFindContainingTriangle(
+                    navMesh,
                     new Vector3(2f, 0f, 2f),
                     maxVerticalDistance,
                     out _));
@@ -313,9 +325,8 @@ namespace GameServer.Tests
         private static NavigationTile CreateTile(NavMesh navMesh)
         {
             return new NavigationTile(
-                Vector2.Zero,
                 default,
-                navMesh);
+                default);
         }
 
 

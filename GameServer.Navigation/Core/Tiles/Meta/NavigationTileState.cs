@@ -7,7 +7,7 @@ namespace GameServer.Navigation.Core.Tiles.Meta
     public enum NavigationTileState
     {
         NotGenerated,
-        Generationg,
+        Generating,
         Ready,
         Dirty
     }

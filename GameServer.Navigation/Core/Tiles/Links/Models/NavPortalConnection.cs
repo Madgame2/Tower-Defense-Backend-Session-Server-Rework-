@@ -5,12 +5,22 @@ using System.Text;
 
 namespace GameServer.Navigation.Core.Tiles.Links.Models
 {
-    public readonly record struct NavPortalConnection(
-        int FirstTriangleIndex,
-        int FirstEdgeIndex,
-        int SecondTriangleIndex,
-        int SecondEdgeIndex,
-        Vector3 Start,
-        Vector3 End
-    );
+    public readonly struct NavPortalConnection
+    {
+        public int FirstPortalIndex { get; }
+
+        public int SecondPortalIndex { get; }
+
+        public NavTileBoundarySegment SharedSegment { get; }
+
+        public NavPortalConnection(
+            int firstPortalIndex,
+            int secondPortalIndex,
+            NavTileBoundarySegment sharedSegment)
+        {
+            FirstPortalIndex = firstPortalIndex;
+            SecondPortalIndex = secondPortalIndex;
+            SharedSegment = sharedSegment;
+        }
+    }
 }

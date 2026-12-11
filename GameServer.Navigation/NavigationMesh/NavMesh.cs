@@ -1,5 +1,5 @@
 ﻿using GameServer.Domain.Services.Navigation.Models;
-using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate.Models;
 using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh.Data;
 using GameServer.Navigation.NavigationMesh.Indexes;

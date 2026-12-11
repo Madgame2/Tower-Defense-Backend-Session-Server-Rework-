@@ -1,6 +1,6 @@
-﻿using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration;
-using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration.Models;
-using GameServer.Navigation.Builder.Staps.Voxelization.Models;
+﻿using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CompactHeightfieldGeneration;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CompactHeightfieldGeneration.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Voxelization.Models;
 using System;
 using System.Buffers;
 using System.Collections.Generic;

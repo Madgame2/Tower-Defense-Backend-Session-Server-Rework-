@@ -61,7 +61,7 @@ namespace GameServer.Navigation.Core.Tiles.Builders.MetaDataBuilder.Imp
 
                 connectionsBuffer = ArrayPool<NavTilePortalConnection>.Shared.Rent(maxConnectionCount);
 
-                int connectionCount = NavTilePortalConnectionBuilder.Build(allPortals, query, connectionsBuffer.AsSpan(0, maxConnectionCount));
+                int connectionCount = NavTilePortalConnectionBuilder.Build(navMesh, allPortals, query, connectionsBuffer.AsSpan(0, maxConnectionCount));
 
                 if (connectionCount < 0 || connectionCount > maxConnectionCount)
                     throw new InvalidOperationException("NavTilePortalConnectionBuilder returned an invalid connection count.");

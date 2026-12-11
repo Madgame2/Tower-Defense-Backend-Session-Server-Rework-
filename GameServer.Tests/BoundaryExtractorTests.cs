@@ -3,14 +3,14 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Numerics;
 using Xunit;
-using GameServer.Navigation.Builder.Staps.Regions.Models;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation;
-using GameServer.Navigation.Builder.Staps.Connectivity.Meta;
-using GameServer.Navigation.Builder.Staps.Connectivity.models;
-using GameServer.Navigation.Builder.Staps.CompactHeightfieldGeneration.Models;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.Models.Meta;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Meta;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CompactHeightfieldGeneration.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Connectivity.Meta;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Connectivity.models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Approximation;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Regions.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Models.Meta;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Tracer.Meta;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Tracer.Models;
 
 namespace GameServer.Tests.Navigation.CountourGeneration.Approximation;
 

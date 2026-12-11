@@ -1,4 +1,4 @@
-﻿using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+﻿using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate.Models;
 using GameServer.Navigation.NavigationMesh.Data;
 using GameServer.Navigation.NavigationMesh.Indexes.Model;
 using System;

@@ -5,7 +5,7 @@ using System.Text;
 
 namespace GameServer.Navigation.NavigationMesh.Query.PathFinder.Model
 {
-    internal sealed class NavMeshPathCorridor : IDisposable
+    internal sealed class NavMeshPathCorridor : INavMeshPathCorridor, IDisposable
     {
         private int[] _triangles;
         private NavMeshTransition[] _transitions;

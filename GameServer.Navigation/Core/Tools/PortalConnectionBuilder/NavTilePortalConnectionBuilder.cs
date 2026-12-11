@@ -1,4 +1,5 @@
 ﻿using GameServer.Navigation.Core.Tiles.Meta;
+using GameServer.Navigation.NavigationMesh;
 using GameServer.Navigation.NavigationMesh.Query;
 using System;
 using System.Collections.Generic;
@@ -8,7 +9,7 @@ namespace GameServer.Navigation.Core.Tools.PortalConnectionBuilder
 {
     internal class NavTilePortalConnectionBuilder
     {
-        public static int Build(ReadOnlySpan<NavTilePortal> portals, NavMeshQuery query, Span<NavTilePortalConnection> result)
+        public static int Build(NavMesh navMesh,ReadOnlySpan<NavTilePortal> portals, NavMeshQuery query, Span<NavTilePortalConnection> result)
         {
             ArgumentNullException.ThrowIfNull(query);
 
@@ -30,7 +31,7 @@ namespace GameServer.Navigation.Core.Tools.PortalConnectionBuilder
 
                     NavTilePortal toPortal = portals[toPortalIndex];
 
-                    if (!query.TryCalculatePathCost(fromPortal.QueryPoint, toPortal.QueryPoint, out float cost))
+                    if (!query.TryCalculatePathCost(navMesh, fromPortal.QueryPoint, toPortal.QueryPoint, out float cost))
                         continue;
 
                     if (!float.IsFinite(cost) || cost < 0f)

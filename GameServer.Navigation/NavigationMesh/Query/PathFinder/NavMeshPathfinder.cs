@@ -9,35 +9,28 @@ using static GameServer.Navigation.NavigationMesh.Query.PathFinder.Model.NavMesh
 
 namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
 {
-    internal sealed class NavMeshPathfinder
+    internal sealed class NavMeshPathfinder : INavMeshPathFinder
     {
-        private readonly NavMesh _navMesh;
-
-        public NavMeshPathfinder(NavMesh navMesh)
+        public bool TryCalculatePathCost(NavMesh navMesh, int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, out float cost)
         {
-            _navMesh = navMesh ?? throw new ArgumentNullException(nameof(navMesh));
+            return TrySearch(navMesh, startTriangleIndex, goalTriangleIndex, startPosition, goalPosition, false, out _, out cost);
         }
 
-        public bool TryCalculatePathCost(int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, out float cost)
+        public bool TryFindPath(NavMesh navMesh,int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, out INavMeshPathCorridor corridor)
         {
-            return TrySearch(startTriangleIndex, goalTriangleIndex, startPosition, goalPosition, false, out _, out cost);
-        }
-
-        public bool TryFindPath(int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, out NavMeshPathCorridor corridor)
-        {
-            return TrySearch(startTriangleIndex, goalTriangleIndex, startPosition, goalPosition, true, out corridor, out _);
+            return TrySearch(navMesh, startTriangleIndex, goalTriangleIndex, startPosition, goalPosition, true, out corridor, out _);
         }
 
         // =============================================================
         // Раскрытие всех связей текущего треугольника
         // =============================================================
 
-        private bool TrySearch(int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, bool reconstructCorridor, out NavMeshPathCorridor corridor, out float cost)
+        private bool TrySearch(NavMesh navMesh, int startTriangleIndex, int goalTriangleIndex, Vector3 startPosition, Vector3 goalPosition, bool reconstructCorridor, out INavMeshPathCorridor corridor, out float cost)
         {
             corridor = null;
             cost = float.PositiveInfinity;
 
-            int triangleCount = _navMesh.TriangleCount;
+            int triangleCount = navMesh.TriangleCount;
 
             if ((uint)startTriangleIndex >= (uint)triangleCount)
                 throw new ArgumentOutOfRangeException(nameof(startTriangleIndex));
@@ -88,7 +81,7 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
 
                         connectionOffsets[slot] = connectionCount;
 
-                        int neighborCount = _navMesh.GetNeighborCount(triangleIndex, edgeIndex);
+                        int neighborCount = navMesh.GetNeighborCount(triangleIndex, edgeIndex);
 
                         connectionCount = checked(connectionCount + neighborCount);
                     }
@@ -118,13 +111,13 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathFinder
                         if (neighborCount == 0)
                             continue;
 
-                        _navMesh.GetTriangleEdge(triangleIndex, edgeIndex, out Vector3 edgeStart, out Vector3 edgeEnd);
+                        navMesh.GetTriangleEdge(triangleIndex, edgeIndex, out Vector3 edgeStart, out Vector3 edgeEnd);
 
                         Vector3 portalMidpoint = (edgeStart + edgeEnd) * 0.5f;
 
                         for (int neighborIndex = 0; neighborIndex < neighborCount; neighborIndex++)
                         {
-                            _navMesh.GetNeighbor(triangleIndex, edgeIndex, neighborIndex, out int neighborTriangle, out byte neighborEdge);
+                            navMesh.GetNeighbor(triangleIndex, edgeIndex, neighborIndex, out int neighborTriangle, out byte neighborEdge);
 
                             if ((uint)neighborTriangle >= (uint)triangleCount)
                                 throw new InvalidOperationException($"Invalid neighbor triangle: {neighborTriangle}.");

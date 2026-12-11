@@ -1,5 +1,5 @@
 ﻿using GameServer.Contracts.ServerMessages.Navigation.NavCountours;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.SnapShot;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.SnapShot;
 using System;
 using System.Collections.Generic;
 using System.Text;

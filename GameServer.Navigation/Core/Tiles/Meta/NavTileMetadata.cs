@@ -6,6 +6,8 @@ namespace GameServer.Navigation.Core.Tiles.Meta
 {
     public sealed class NavTileMetadata
     {
+        public NavigationTileBounds TileBounds { get; }
+
         public NavTileBoundaryEdge[] BoundaryEdges { get; }
         public int BoundaryEdgeCount { get; }
 

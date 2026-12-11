@@ -1,6 +1,6 @@
 ﻿using GameServer.Contracts.ServerMessages;
 using GameServer.Contracts.ServerMessages.Navigation.NavTile;
-using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate.Models;
 using GameServer.Navigation.Core.Tiles;
 using GameServer.Navigation.NavigationMesh;
 using System;
@@ -21,7 +21,7 @@ namespace GameServer.Application.DebugTool.Navigation
             NavTilePayload response = new()
             {
                 CoordinateX = tile.Coordinates.X,
-                CoordinateZ = tile.Coordinates.Y,
+                CoordinateZ = tile.Coordinates.Z,
                 TileState = (int)tile.TileState,
 
                 Vertices = Array.Empty<NavTileVertex>(),

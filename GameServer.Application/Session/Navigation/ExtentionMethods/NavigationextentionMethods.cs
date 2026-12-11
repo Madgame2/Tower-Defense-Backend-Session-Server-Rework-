@@ -2,7 +2,7 @@
 using GameServer.Application.Session.Navigation.Convertors;
 using GameServer.Domain.Services.Navigation;
 using GameServer.Navigation.Builder;
-using GameServer.Navigation.Builder.Staps.Voxelization.Meta;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Voxelization.Meta;
 using GameServer.Navigation.Core.ExtentionsMethods;
 using GameServer.Navigation.Core.World;
 using Microsoft.Extensions.DependencyInjection;

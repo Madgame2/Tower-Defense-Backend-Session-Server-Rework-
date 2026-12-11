@@ -1,9 +1,9 @@
-﻿using GameServer.Navigation.Builder.Staps.CountourGeneration.Approximation.Models;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.Models;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Meta;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.Tracer.Models;
-using GameServer.Navigation.Builder.Staps.Treangulate;
-using GameServer.Navigation.Builder.Staps.Treangulate.Models;
+﻿using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Approximation.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Tracer.Meta;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.Tracer.Models;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate.Models;
 using System;
 using System.Collections.Generic;
 using System.Numerics;

@@ -1,5 +1,4 @@
-﻿using GameServer.Navigation.Builder.Staps.Treangulate.Models;
-using GameServer.Navigation.NavigationMesh.Query.Exceptions;
+﻿using GameServer.Navigation.NavigationMesh.Query.Exceptions;
 using GameServer.Navigation.NavigationMesh.Query.Models;
 using GameServer.Navigation.NavigationMesh.Query.PathFinder;
 using GameServer.Navigation.NavigationMesh.Query.PathFinder.Model;
@@ -19,60 +18,57 @@ namespace GameServer.Navigation.NavigationMesh.Query
     {
         private const float BarycentricEpsilon = 1e-5f;
 
-        private readonly NavMesh _navMesh;
-        private readonly NavMeshPathfinder _pathFinder;
+        private readonly INavMeshPathFinder _pathFinder;
 
-        public NavMeshQuery(NavMesh navMesh)
+        public NavMeshQuery(INavMeshPathFinder pathFinder)
         {
-            _navMesh = navMesh;
-            _pathFinder = new(navMesh);
+            _pathFinder = pathFinder;
         }
 
-
-        public bool TryGetPath(Vector3 from, Vector3 to, out NavMeshPath navPath)
+        public bool TryGetPath(NavMesh navMesh, Vector3 from, Vector3 to, out NavMeshPath navPath)
         {
             navPath = null;
 
-            if (!TryFindContainingTriangle(from, float.PositiveInfinity, out int fromIndex, out Vector3 surfaceStart))
+            if (!TryFindContainingTriangle(navMesh,from, float.PositiveInfinity, out int fromIndex, out Vector3 surfaceStart))
                 return false;
 
-            if (!TryFindContainingTriangle(to, float.PositiveInfinity, out int toIndex, out Vector3 surfaceGoal))
+            if (!TryFindContainingTriangle(navMesh,to, float.PositiveInfinity, out int toIndex, out Vector3 surfaceGoal))
                 return false;
 
-            if (!_pathFinder.TryFindPath(fromIndex, toIndex, surfaceStart, surfaceGoal, out NavMeshPathCorridor navCorridor))
+            if (!_pathFinder.TryFindPath(navMesh,fromIndex, toIndex, surfaceStart, surfaceGoal, out INavMeshPathCorridor navCorridor))
                 return false;
 
-            using var corridorOwner = navCorridor;
+            using var corridorOwner = (NavMeshPathCorridor)navCorridor;
 
-            using var portals = NavMeshPortalBuilder.Build(_navMesh, corridorOwner, surfaceStart, surfaceGoal);
+            using var portals = NavMeshPortalBuilder.Build(navMesh, corridorOwner, surfaceStart, surfaceGoal);
 
-            navPath = FunnelPathSmoother.Smooth(_navMesh, corridorOwner, portals);
+            navPath = FunnelPathSmoother.Smooth(navMesh, corridorOwner, portals);
 
 
             return true;
         }
 
-        public bool TryCalculatePathCost(NavMeshQueryPoint from, NavMeshQueryPoint to, out float cost)
+        public bool TryCalculatePathCost(NavMesh navMesh,NavMeshQueryPoint from, NavMeshQueryPoint to, out float cost)
         {
-            return _pathFinder.TryCalculatePathCost(from.TriangleIndex, to.TriangleIndex, from.Position, to.Position, out cost);
+            return _pathFinder.TryCalculatePathCost(navMesh,from.TriangleIndex, to.TriangleIndex, from.Position, to.Position, out cost);
         }
 
-        public bool TryFindContainingTriangle(Vector3 position, out int triangleIndex)
+        public bool TryFindContainingTriangle(NavMesh navMesh,Vector3 position, out int triangleIndex)
         {
-            return TryFindContainingTriangle(position, float.PositiveInfinity, out triangleIndex, out _);
+            return TryFindContainingTriangle(navMesh, position, float.PositiveInfinity, out triangleIndex, out _);
         }
 
-        public bool TryFindContainingTriangle(Vector3 position, float maxVerticalDistance, out int triangleIndex)
+        public bool TryFindContainingTriangle(NavMesh navMesh,Vector3 position, float maxVerticalDistance, out int triangleIndex)
         {
-            return TryFindContainingTriangle(position, maxVerticalDistance, out triangleIndex, out _);
+            return TryFindContainingTriangle(navMesh, position, maxVerticalDistance, out triangleIndex, out _);
         }
 
-        public bool TryFindContainingTriangle(Vector3 position, float maxVerticalDistance, out int triangleIndex, out Vector3 surfacePosition)
+        public bool TryFindContainingTriangle(NavMesh navMesh, Vector3 position, float maxVerticalDistance, out int triangleIndex, out Vector3 surfacePosition)
         {
             triangleIndex = -1;
             surfacePosition = default;
 
-            if (_navMesh.TriangleCount == 0)
+            if (navMesh.TriangleCount == 0)
                 return false;
 
             if (maxVerticalDistance < 0f || float.IsNaN(maxVerticalDistance))
@@ -85,11 +81,11 @@ namespace GameServer.Navigation.NavigationMesh.Query
             Vector3 bestSurfacePosition = default;
             float bestVerticalDistance = float.PositiveInfinity;
 
-            if (_navMesh.TriangleIndex == null)
+            if (navMesh.TriangleIndex == null)
             {
-                for (int i = 0; i < _navMesh.TriangleCount; i++)
+                for (int i = 0; i < navMesh.TriangleCount; i++)
                 {
-                    if (!TryGetTriangleSurfacePosition(i, position, out Vector3 candidateSurface, out float verticalDistance))
+                    if (!TryGetTriangleSurfacePosition(navMesh, i, position, out Vector3 candidateSurface, out float verticalDistance))
                         continue;
 
                     if (verticalDistance > maxVerticalDistance || verticalDistance >= bestVerticalDistance)
@@ -106,7 +102,7 @@ namespace GameServer.Navigation.NavigationMesh.Query
 
                 Span<int> candidates = stackalloc int[64];
 
-                int candidateCount = _navMesh.TriangleIndex.QueryPointCandidates(positionXZ, candidates);
+                int candidateCount = navMesh.TriangleIndex.QueryPointCandidates(positionXZ, candidates);
 
                 if (candidateCount > candidates.Length)
                 {
@@ -114,14 +110,14 @@ namespace GameServer.Navigation.NavigationMesh.Query
 
                     try
                     {
-                        int actualCount = _navMesh.TriangleIndex.QueryPointCandidates(positionXZ, rented.AsSpan(0, candidateCount));
+                        int actualCount = navMesh.TriangleIndex.QueryPointCandidates(positionXZ, rented.AsSpan(0, candidateCount));
                         int count = Math.Min(actualCount, candidateCount);
 
                         for (int i = 0; i < count; i++)
                         {
                             int candidateTriangle = rented[i];
 
-                            if (!TryGetTriangleSurfacePosition(candidateTriangle, position, out Vector3 candidateSurface, out float verticalDistance))
+                            if (!TryGetTriangleSurfacePosition(navMesh, candidateTriangle, position, out Vector3 candidateSurface, out float verticalDistance))
                                 continue;
 
                             if (verticalDistance > maxVerticalDistance || verticalDistance >= bestVerticalDistance)
@@ -143,7 +139,7 @@ namespace GameServer.Navigation.NavigationMesh.Query
                     {
                         int candidateTriangle = candidates[i];
 
-                        if (!TryGetTriangleSurfacePosition(candidateTriangle, position, out Vector3 candidateSurface, out float verticalDistance))
+                        if (!TryGetTriangleSurfacePosition(navMesh, candidateTriangle, position, out Vector3 candidateSurface, out float verticalDistance))
                             continue;
 
                         if (verticalDistance > maxVerticalDistance || verticalDistance >= bestVerticalDistance)
@@ -165,12 +161,12 @@ namespace GameServer.Navigation.NavigationMesh.Query
             return true;
         }
 
-        private bool TryGetTriangleSurfacePosition(int triangleIndex, Vector3 position, out Vector3 surfacePosition, out float verticalDistance)
+        private bool TryGetTriangleSurfacePosition(NavMesh navMesh,int triangleIndex, Vector3 position, out Vector3 surfacePosition, out float verticalDistance)
         {
             surfacePosition = default;
             verticalDistance = 0f;
 
-            _navMesh.GetTriangleVertices(triangleIndex, out Vector3 a, out Vector3 b, out Vector3 c);
+            navMesh.GetTriangleVertices(triangleIndex, out Vector3 a, out Vector3 b, out Vector3 c);
 
             Vector2 p = new(position.X, position.Z);
 

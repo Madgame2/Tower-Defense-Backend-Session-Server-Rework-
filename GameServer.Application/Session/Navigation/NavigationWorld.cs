@@ -7,33 +7,50 @@ using GameServer.Domain.Services.Navigation;
 using GameServer.Domain.Services.Navigation.Agent;
 using GameServer.Domain.Services.Navigation.Models;
 using GameServer.Domain.SessionWorld;
+using GameServer.Domain.SessionWorld.Meta.Interfaces;
 using GameServer.Navigation.Agent.Tools.AgentProcessor;
 using GameServer.Navigation.Builder;
-using GameServer.Navigation.Builder.Interfaces;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.SnapShot;
+using GameServer.Navigation.Builder.NavMeshBuilder.Interfaces;
+using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.SnapShot;
+using GameServer.Navigation.Core.Input;
 using GameServer.Navigation.Core.Tiles;
+using GameServer.Navigation.Core.Tiles.Builders.ConnectionsBuilder;
+using GameServer.Navigation.Core.Tiles.Builders.MetaDataBuilder;
+using GameServer.Navigation.Core.Tiles.Builders.Models;
+using GameServer.Navigation.Core.Tiles.Factory;
 using GameServer.Navigation.Core.Tiles.Links;
 using GameServer.Navigation.Core.Tiles.Links.Meta;
 using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh;
+using GameServer.Navigation.NavigationMesh.Query;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Reflection.Metadata.Ecma335;
 using System.Text;
+using static System.Net.WebRequestMethods;
 
 namespace GameServer.Navigation.Core.World
 {
     public class NavigationWorld : INavigationWorld, IGameRoomNavigationDebugService
     {
-        private readonly Dictionary<NavTileBoundaryKey, NavTileBoundary> _boundaries = new();
+        private readonly ConcurrentDictionary<NavTileBoundaryKey, NavTileBoundary> _boundaries = new();
+        private readonly ConcurrentDictionary<NavTileCoordinates, Lazy<NavigationTile>> _navigationTiles = new();
+        private readonly Dictionary<NavTileCoordinates, Task> _tileGenerationTasks = new();
+
+        private readonly object _tilesLock = new();
 
 
         private readonly NavigationChunkDataConverter _chaunkDataConverter;
-        private readonly INavMeshBuildPipline _navMeshBuildPipline;
-        private readonly IServiceProvider _serviceProvider;
+        private readonly INavMeshBuildPipline _navMeshBuildPipeline;
+        private readonly INavTileMetadataBuilder _metadataBuilder;
+        private readonly INavTileFactory _tileFactory;
+        private readonly INavTileBoundaryBuilder _navTileBoundaryBulder;
+        private readonly IChunksSettings _chunksSettings;
 
-
+        private readonly NavMeshQuery _navMeshQuery;
 
         //TEMP
         private NavigatioAgentProcessor _singlitonProcessor;
@@ -42,12 +59,21 @@ namespace GameServer.Navigation.Core.World
 
         public NavigationWorld(
             NavigationChunkDataConverter chunkDataConverter,
+            NavMeshQuery navMeshQuery,
             INavMeshBuildPipline buildPipline,
+            INavTileMetadataBuilder metadataBuilder,
+            INavTileFactory tileFactory,
+            INavTileBoundaryBuilder navTileBoundaryBuilder,
+            IChunksSettings chunksSettings,
             IServiceProvider serviceProvider)
         {
             _chaunkDataConverter = chunkDataConverter;
-            _navMeshBuildPipline = buildPipline;
-            _serviceProvider = serviceProvider;
+            _navMeshBuildPipeline = buildPipline;
+            _metadataBuilder = metadataBuilder;
+            _tileFactory = tileFactory;
+            _navTileBoundaryBulder = navTileBoundaryBuilder;
+            _chunksSettings = chunksSettings;
+            _navMeshQuery = navMeshQuery;
 
             _singlitonProcessor = ActivatorUtilities.CreateInstance<NavigatioAgentProcessor>(serviceProvider, this);
         }
@@ -76,15 +102,142 @@ namespace GameServer.Navigation.Core.World
                 throw new InvalidOperationException(
                     "NavigationWorld has not been initialized.");
 
-            var chunkData = await _linkedRoom.GetOrGenerateChunkAsync(x, z);
+            return await GetOrCreatenavTileAsync(x, z);
+        }
 
-            var navigationChankData =
-                _chaunkDataConverter.ConvertChunkData(chunkData);
+        private async Task<INavigatonTile> GetOrCreatenavTileAsync(int x, int z)
+        {
+            var coordinates = new NavTileCoordinates(x, z);
 
-            var navMeshData =
-                _navMeshBuildPipline.CreateNavMeshData(navigationChankData);
+            NavigationTile navTile = _navigationTiles.GetOrAdd(
+                coordinates,
+                key => new Lazy<NavigationTile>(
+                    () => _tileFactory.Create(key, GetTileBounds()),
+                    LazyThreadSafetyMode.ExecutionAndPublication))
+                .Value;
 
-            return new NavigationTile(new Vector2(x, z), NavigationTileState.Ready, new NavMesh(navMeshData));
+            if (navTile.TryBeginBuild(out Task readyTask))
+            {
+                _ = BuildAndPublishNavTileAsync(navTile);
+            }
+
+            await readyTask;
+
+            return navTile;
+        }
+
+        private NavigationTileBounds GetTileBounds()
+        {
+            return new NavigationTileBounds(_chunksSettings.ChunkSize, _chunksSettings.Pivot);
+        }
+
+        private async Task BuildAndPublishNavTileAsync(NavigationTile navTile)
+        {
+            try
+            {
+                while (true)
+                {
+
+                    int sourceRevision = navTile.SourceRevision;
+
+                    var result = await BuildNavTileAsync(navTile.Coordinates);
+
+                    var metadata = BuildMetadata(result);
+
+                    var completeResult = new NavTileBuildResult(
+                                result.navMesh,
+                                result.query,
+                                metadata,
+                                result.tileBounds);
+
+                    if (!navTile.TryApplyBuildResult(completeResult, sourceRevision))
+                    {
+                        // Исходные данные изменились.
+                        // Отбрасываем результат и строим заново.
+                        continue;
+                    }
+
+                    RefreshTileBoundaries(navTile);
+
+                    if (navTile.TryCompleteBuild(sourceRevision))
+                        return;
+                }
+            }
+            catch (Exception exception)
+            {
+                navTile.FailBuild(exception);
+            }
+        }
+
+        private void RefreshTileBoundaries(NavigationTile tile)
+        {
+            RefreshBoundary(tile, NavTileDirection.West);
+            RefreshBoundary(tile, NavTileDirection.East);
+            RefreshBoundary(tile, NavTileDirection.North);
+            RefreshBoundary(tile, NavTileDirection.South);
+        }
+
+        private void RefreshBoundary(NavigationTile tile, NavTileDirection direction)
+        {
+            var key = NavTileBoundaryKey.Create(tile.Coordinates, direction);
+
+            var boundary = _boundaries.GetOrAdd(
+                key,
+                static key => new NavTileBoundary(key));
+
+            if (!_navigationTiles.TryGetValue(key.FirstTile, out var firstLazy) ||
+                !_navigationTiles.TryGetValue(key.SecondTile, out var secondLazy))
+            {
+                boundary.SetWaitingForTiles();
+                return;
+            }
+
+            var firstTile = firstLazy.Value;
+            var secondTile = secondLazy.Value;
+
+            if (firstTile != tile && firstTile.TileState != NavigationTileState.Ready)
+            {
+                boundary.SetWaitingForTiles();
+                return;
+            }
+
+            if (secondTile != tile && secondTile.TileState != NavigationTileState.Ready)
+            {
+                boundary.SetWaitingForTiles();
+                return;
+            }
+
+            if (!boundary.TryBeginBuild())
+                return;
+
+            try
+            {
+                int firstRevision = firstTile.Revision;
+                int secondRevision = secondTile.Revision;
+
+                var connections = _navTileBoundaryBulder.Build(
+                    firstTile.Metadata,
+                    secondTile.Metadata,
+                    key.Axis);
+
+                boundary.ApplyBuildResult(
+                    connections,
+                    firstRevision,
+                    secondRevision);
+            }
+            catch
+            {
+                boundary.SetWaitingForTiles();
+                throw;
+            }
+        }
+
+        private NavTileMetadata BuildMetadata(NavTileBuildResult result)
+        {
+            return _metadataBuilder.Build(
+                result.navMesh,
+                result.query,
+                result.tileBounds);
         }
 
         public Task<INavigatonTile> GetNavTileAsync(Vector2 tilePossition)
@@ -102,7 +255,7 @@ namespace GameServer.Navigation.Core.World
             var navigationChunkData =
                 _chaunkDataConverter.ConvertChunkData(chunkData);
 
-            return _navMeshBuildPipline.CreateContoursSnapshot(
+            return _navMeshBuildPipeline.CreateContoursSnapshot(
                 navigationChunkData);
         }
 
@@ -124,6 +277,21 @@ namespace GameServer.Navigation.Core.World
         public INavigationAgent CreateStatefullNavAgent()
         {
             throw new NotImplementedException();
+        }
+
+
+        private async Task<NavTileBuildResult> BuildNavTileAsync(NavTileCoordinates coordinates)
+        {
+
+            var chunkData = await _linkedRoom.GetOrGenerateChunkAsync(coordinates.X, coordinates.Z);
+
+            var navigationChankData = _chaunkDataConverter.ConvertChunkData(chunkData);
+
+            var navMeshData = _navMeshBuildPipeline.CreateNavMeshData(navigationChankData);
+
+            var navMesh = new NavMesh(navMeshData);
+
+            return new NavTileBuildResult(navMesh, _navMeshQuery, GetTileBounds());
         }
     }
 }
