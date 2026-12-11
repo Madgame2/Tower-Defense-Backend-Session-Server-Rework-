@@ -8,8 +8,6 @@ using GameServer.Contracts.MessageFormats;
 using GameServer.Contracts.ServerMessages;
 using GameServer.Contracts.WsMessaging.Base;
 using GameServer.Infrastructure.Networking;
-using GameServer.Navigation.Builder.Interfaces;
-using GameServer.Navigation.Builder.Staps.CountourGeneration.SnapShot;
 using GameServer.Navigation.Core.Tiles;
 
 namespace GameServer.RpcControllers.DebugControllers
