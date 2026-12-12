@@ -9,6 +9,8 @@ using GameServer.Domain.Services.Navigation.Models;
 using GameServer.Domain.SessionWorld;
 using GameServer.Domain.SessionWorld.Meta.Interfaces;
 using GameServer.Navigation.Agent.Tools.AgentProcessor;
+using GameServer.Navigation.Agent.Tools.AgentProcessor.Services.PathService;
+using GameServer.Navigation.Agent.Tools.AgentProcessor.Services.PathService.Imp;
 using GameServer.Navigation.Builder;
 using GameServer.Navigation.Builder.NavMeshBuilder.Interfaces;
 using GameServer.Navigation.Builder.NavMeshBuilder.Staps.CountourGeneration.SnapShot;
@@ -20,6 +22,7 @@ using GameServer.Navigation.Core.Tiles.Builders.Models;
 using GameServer.Navigation.Core.Tiles.Factory;
 using GameServer.Navigation.Core.Tiles.Links;
 using GameServer.Navigation.Core.Tiles.Links.Meta;
+using GameServer.Navigation.Core.Tiles.Links.Models;
 using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh;
 using GameServer.Navigation.NavigationMesh.Query;
@@ -34,14 +37,11 @@ using static System.Net.WebRequestMethods;
 
 namespace GameServer.Navigation.Core.World
 {
-    public class NavigationWorld : INavigationWorld, IGameRoomNavigationDebugService
+    public class NavigationWorld : INavigationWorld, INavigationWorldPortalGraph, IGameRoomNavigationDebugService
     {
         private readonly ConcurrentDictionary<NavTileBoundaryKey, NavTileBoundary> _boundaries = new();
         private readonly ConcurrentDictionary<NavTileCoordinates, Lazy<NavigationTile>> _navigationTiles = new();
         private readonly Dictionary<NavTileCoordinates, Task> _tileGenerationTasks = new();
-
-        private readonly object _tilesLock = new();
-
 
         private readonly NavigationChunkDataConverter _chaunkDataConverter;
         private readonly INavMeshBuildPipline _navMeshBuildPipeline;
@@ -49,11 +49,12 @@ namespace GameServer.Navigation.Core.World
         private readonly INavTileFactory _tileFactory;
         private readonly INavTileBoundaryBuilder _navTileBoundaryBulder;
         private readonly IChunksSettings _chunksSettings;
+        private readonly INavTilePathService _pathService;
 
         private readonly NavMeshQuery _navMeshQuery;
 
         //TEMP
-        private NavigatioAgentProcessor _singlitonProcessor;
+        private NavigatioAgentProcessor _singletonProcessor;
 
         private GameRoom _linkedRoom;
 
@@ -75,7 +76,13 @@ namespace GameServer.Navigation.Core.World
             _chunksSettings = chunksSettings;
             _navMeshQuery = navMeshQuery;
 
-            _singlitonProcessor = ActivatorUtilities.CreateInstance<NavigatioAgentProcessor>(serviceProvider, this);
+            _pathService = new NavTilePathService(this, this, chunksSettings);
+
+            _singletonProcessor = ActivatorUtilities.CreateInstance<NavigatioAgentProcessor>(
+                serviceProvider,
+                (INavigationWorld)this,
+                (INavigationWorldPortalGraph)this,
+                (INavTilePathService)_pathService);
         }
 
         public void Initialize(GameRoom room)
@@ -232,6 +239,20 @@ namespace GameServer.Navigation.Core.World
             }
         }
 
+        private static void LogPortals(string name, NavTileMetadata metadata)
+        {
+            Console.WriteLine($"[{name}] Total portals: {metadata.PortalCount}");
+
+            for (int i = 0; i < metadata.PortalCount; i++)
+            {
+                var portal = metadata.Portals[i];
+
+                Console.WriteLine(
+                    $"[{name}] Portal={i}, Direction={portal.Direction}, " +
+                    $"Position={portal.QueryPoint.Position}");
+            }
+        }
+
         private NavTileMetadata BuildMetadata(NavTileBuildResult result)
         {
             return _metadataBuilder.Build(
@@ -250,7 +271,7 @@ namespace GameServer.Navigation.Core.World
         public async Task<NavigationContoursSnapshot> GetContoursSnapshotAsync(int x, int z)
         {
             var chunkData =
-            await _linkedRoom.GetOrGenerateChunkAsync(x, z);
+            await _linkedRoom.GetOrGenerateChunkByWorldPositionAsync(x, z);
 
             var navigationChunkData =
                 _chaunkDataConverter.ConvertChunkData(chunkData);
@@ -266,12 +287,11 @@ namespace GameServer.Navigation.Core.World
                 (int)tilePosition.Y);
         }
 
-        public INavigationAgent GetStatelessNavAgent<T>(Func<T> contextFactory, out T createdContext)
-            where T : INavAgentContext
+        public INavigationAgent GetStatelessNavAgent<T>(Func<T> contextFactory, out T createdContext) where T : INavAgentContext
         {
             createdContext = contextFactory();
 
-            return new StatelesNavAgent(_singlitonProcessor);
+            return new StatelessNavAgent(_singletonProcessor);
         }
 
         public INavigationAgent CreateStatefullNavAgent()
@@ -283,7 +303,7 @@ namespace GameServer.Navigation.Core.World
         private async Task<NavTileBuildResult> BuildNavTileAsync(NavTileCoordinates coordinates)
         {
 
-            var chunkData = await _linkedRoom.GetOrGenerateChunkAsync(coordinates.X, coordinates.Z);
+            var chunkData = await _linkedRoom.GetOrGenerateChunkByPivotAsync( new Vector2(coordinates.X, coordinates.Z));
 
             var navigationChankData = _chaunkDataConverter.ConvertChunkData(chunkData);
 
@@ -292,6 +312,130 @@ namespace GameServer.Navigation.Core.World
             var navMesh = new NavMesh(navMeshData);
 
             return new NavTileBuildResult(navMesh, _navMeshQuery, GetTileBounds());
+        }
+
+        public NavTileExternalNeighbor? GetExternalNeighbors(NavigationTile sourceTile, int sourcePortalIndex)
+        {
+            return GetExternalNeighborsAsync(sourceTile, sourcePortalIndex).ConfigureAwait(false).GetAwaiter().GetResult();
+        }
+
+        public async Task<NavTileExternalNeighbor?> GetExternalNeighborsAsync(NavigationTile sourceTile, int sourcePortalIndex)
+        {
+            ArgumentNullException.ThrowIfNull(sourceTile);
+
+            NavTileMetadata sourceMetadata = sourceTile.Metadata;
+
+            if ((uint)sourcePortalIndex >= (uint)sourceMetadata.PortalCount)
+                throw new ArgumentOutOfRangeException(nameof(sourcePortalIndex));
+
+            NavTilePortal sourcePortal = sourceMetadata.Portals[sourcePortalIndex];
+
+            NavTileBoundaryKey boundaryKey = NavTileBoundaryKey.Create(sourceTile.Coordinates, sourcePortal.Direction);
+
+            bool sourceIsFirst = sourceTile.Coordinates.Equals(boundaryKey.FirstTile);
+
+            if (!sourceIsFirst && !sourceTile.Coordinates.Equals(boundaryKey.SecondTile))
+                throw new InvalidOperationException("Source tile does not belong to the requested boundary.");
+
+            NavTileCoordinates neighborCoordinates = sourceIsFirst
+                ? boundaryKey.SecondTile
+                : boundaryKey.FirstTile;
+
+            // Загружаем соседний тайл и дожидаемся завершения его генерации.
+            await GetNavTileAsync(neighborCoordinates.X, neighborCoordinates.Z).ConfigureAwait(false);
+
+            // Обновляем общую границу на основании метаданных обоих тайлов.
+            RefreshBoundary(sourceTile, sourcePortal.Direction);
+
+            if (!_boundaries.TryGetValue(boundaryKey, out NavTileBoundary? boundary))
+                return null;
+
+            // Если граница уже строится другим потоком, ожидаем завершения.
+            while (boundary.State == NavTileBoundaryState.Building)
+                await Task.Delay(1).ConfigureAwait(false);
+
+            if (boundary.State != NavTileBoundaryState.Connected)
+                return null;
+
+            NavPortalConnection[] connections = boundary.Connections;
+
+            for (int i = 0; i < boundary.ConnectionCount; i++)
+            {
+                NavPortalConnection connection = connections[i];
+
+                int currentPortalIndex = sourceIsFirst
+                    ? connection.FirstPortalIndex
+                    : connection.SecondPortalIndex;
+
+                if (currentPortalIndex != sourcePortalIndex)
+                    continue;
+
+                int neighborPortalIndex = sourceIsFirst
+                    ? connection.SecondPortalIndex
+                    : connection.FirstPortalIndex;
+
+                return new NavTileExternalNeighbor(
+                    new Vector2(neighborCoordinates.X, neighborCoordinates.Z),
+                    neighborPortalIndex,
+                    boundaryKey,
+                    connection.SharedSegment);
+            }
+
+            return null;
+        }
+
+        public Vector3 GetTransitionPoint(NavTileBoundaryKey boundaryKey, NavTileBoundarySegment sharedSegment)
+        {
+            if (!_navigationTiles.TryGetValue(boundaryKey.FirstTile, out Lazy<NavigationTile>? firstTileLazy))
+                throw new InvalidOperationException("First navigation tile is not available.");
+
+            NavigationTile firstTile = firstTileLazy.Value;
+            NavTileMetadata metadata = firstTile.Metadata;
+
+            NavTileDirection boundaryDirection = boundaryKey.Axis switch
+            {
+                NavTileBoundaryAxis.X => NavTileDirection.East,
+                NavTileBoundaryAxis.Z => NavTileDirection.North,
+                _ => throw new ArgumentOutOfRangeException(nameof(boundaryKey))
+            };
+
+            float boundaryCoordinateSum = 0f;
+            int boundaryEdgeCount = 0;
+
+            for (int i = 0; i < metadata.BoundaryEdgeCount; i++)
+            {
+                NavTileBoundaryEdge edge = metadata.BoundaryEdges[i];
+
+                if (edge.Direction != boundaryDirection)
+                    continue;
+
+                float coordinate = boundaryKey.Axis switch
+                {
+                    NavTileBoundaryAxis.X => (edge.Start.X + edge.End.X) * 0.5f,
+                    NavTileBoundaryAxis.Z => (edge.Start.Z + edge.End.Z) * 0.5f,
+                    _ => throw new ArgumentOutOfRangeException(nameof(boundaryKey))
+                };
+
+                boundaryCoordinateSum += coordinate;
+                boundaryEdgeCount++;
+            }
+
+            if (boundaryEdgeCount == 0)
+                throw new InvalidOperationException("No boundary edges found for the specified axis.");
+
+            float boundaryCoordinate = boundaryCoordinateSum / boundaryEdgeCount;
+
+            float along = (sharedSegment.Start.Along + sharedSegment.End.Along) * 0.5f;
+            float height = (sharedSegment.Start.Height + sharedSegment.End.Height) * 0.5f;
+
+            Vector3 localPoint = boundaryKey.Axis switch
+            {
+                NavTileBoundaryAxis.X => new Vector3(boundaryCoordinate, height, along),
+                NavTileBoundaryAxis.Z => new Vector3(along, height, boundaryCoordinate),
+                _ => throw new ArgumentOutOfRangeException(nameof(boundaryKey))
+            };
+
+            return firstTile.TileLocalToWorld(localPoint);
         }
     }
 }

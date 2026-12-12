@@ -42,7 +42,7 @@ namespace GameServer.Domain.SessionWorld.Services.WorldQuery
 
         public async Task<float> GetHeightAt(float worldX, float worldZ)
         {
-            var chunk = await _gameRoom.GetOrGenerateChunkAsync(worldX, worldZ);
+            var chunk = await _gameRoom.GetOrGenerateChunkByWorldPositionAsync(worldX, worldZ);
 
             float chunkSize = chunk.Size;
 

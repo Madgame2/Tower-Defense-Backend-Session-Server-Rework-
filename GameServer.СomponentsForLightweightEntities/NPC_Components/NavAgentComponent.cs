@@ -9,7 +9,7 @@ namespace GameServer.СomponentsForLightweightEntities.NPC_Components
 {
     public struct NavAgentComponent<T>: IComponent where T: INavAgentContext
     {
-        public INavigationAgent StatelesNavAgent;
+        public INavigationAgent<T> StatelesNavAgent;
         public T Context;
     }
 }

@@ -479,28 +479,28 @@ namespace GameServer.Navigation.NavigationMesh
                             uniquePairs,
                             edgeToTriangle);
                     }
+                    //Console.WriteLine($"[NavMesh] Pair 40/1 -> 6/0 from geometry: {foundInGeometry}");
                 }
 
                 // Добавляем связи между регионами.
                 // У одного ребра теперь может быть несколько Connections.
                 for (int i = 0; i < data.ConnectionCount; i++)
                 {
-                    NavMeshTriangleConnection connection =
-                        data.Connections[i];
+                    NavMeshTriangleConnection connection = data.Connections[i];
 
-                    int edgeA =
-                        connection.TriangleA * EdgesPerTriangle +
-                        connection.EdgeA;
+                    int edgeA = connection.TriangleA * EdgesPerTriangle + connection.EdgeA;
+                    int edgeB = connection.TriangleB * EdgesPerTriangle + connection.EdgeB;
 
-                    int edgeB =
-                        connection.TriangleB * EdgesPerTriangle +
-                        connection.EdgeB;
+                    if ((edgeA == 121 && edgeB == 18) || (edgeA == 18 && edgeB == 121))
+                    {
+                        Console.WriteLine(
+                            $"[NavMesh] Invalid pair from data.Connections: " +
+                            $"Index={i}, " +
+                            $"TriangleA={connection.TriangleA}, EdgeA={connection.EdgeA}, " +
+                            $"TriangleB={connection.TriangleB}, EdgeB={connection.EdgeB}");
+                    }
 
-                    AddNeighborPair(
-                        edgeA,
-                        edgeB,
-                        pairs,
-                        uniquePairs);
+                    AddNeighborPair(edgeA, edgeB, pairs, uniquePairs);
                 }
 
                 // =============================================

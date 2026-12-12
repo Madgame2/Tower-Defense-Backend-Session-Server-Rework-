@@ -15,27 +15,23 @@ namespace GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate
     {
         private const double GeometryEpsilon = 1e-7;
 
+        private const float RegionBoundaryPositionEpsilon = 0.0001f;
+        private const float RegionBoundaryWeldHeightEpsilon = 0.02f;
+
         public static NavMeshMap Build(ContoursMap source)
         {
             ValidateInput(source);
 
             List<NavMeshTriangle> triangles = new();
-            List<NavMeshRegionRange> regions =
-                new(source.RegionCount);
+            List<NavMeshRegionRange> regions = new(source.RegionCount);
 
-            for (int regionIndex = 0;
-                 regionIndex < source.RegionCount;
-                 regionIndex++)
+            for (int regionIndex = 0; regionIndex < source.RegionCount; regionIndex++)
             {
-                ContourBoundaryRegionRange region =
-                    source.Regions[regionIndex];
+                ContourBoundaryRegionRange region = source.Regions[regionIndex];
 
                 int firstTriangle = triangles.Count;
 
-                TriangulateRegion(
-                    source,
-                    region,
-                    triangles);
+                TriangulateRegion(source, region, triangles);
 
                 regions.Add(new NavMeshRegionRange
                 {
@@ -44,9 +40,6 @@ namespace GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate
                     TriangleCount = triangles.Count - firstTriangle
                 });
             }
-
-            List<NavMeshTriangleConnection> connections =
-                BuildTriangleConnections(source, triangles);
 
             NavMeshMap result = new();
 
@@ -57,27 +50,31 @@ namespace GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate
 
                 if (result.VertexCount > 0)
                 {
-                    Array.Copy(
-                        source.Vertices,
-                        0,
-                        result.Vertices,
-                        0,
-                        result.VertexCount);
+                    Array.Copy(source.Vertices, 0, result.Vertices, 0, result.VertexCount);
                 }
+
+                // Объединяем вершины соседних регионов.
+                StitchRegionBoundaries(source, result.Vertices, triangles);
+
+                // После объединения вершин обычный поиск общих рёбер
+                // автоматически обнаружит связи между регионами.
+                List<NavMeshTriangleConnection> connections = BuildTriangleConnections(triangles);
 
                 result.TriangleCount = triangles.Count;
                 result.Triangles = Rent<NavMeshTriangle>(result.TriangleCount);
+
                 for (int i = 0; i < result.TriangleCount; i++)
                     result.Triangles[i] = triangles[i];
 
                 result.RegionCount = regions.Count;
                 result.Regions = Rent<NavMeshRegionRange>(result.RegionCount);
+
                 for (int i = 0; i < result.RegionCount; i++)
                     result.Regions[i] = regions[i];
 
                 result.ConnectionCount = connections.Count;
-                result.Connections =
-                    Rent<NavMeshTriangleConnection>(result.ConnectionCount);
+                result.Connections = Rent<NavMeshTriangleConnection>(result.ConnectionCount);
+
                 for (int i = 0; i < result.ConnectionCount; i++)
                     result.Connections[i] = connections[i];
 
@@ -88,6 +85,280 @@ namespace GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate
                 result.Dispose();
                 throw;
             }
+        }
+
+        private static void StitchRegionBoundaries(
+    ContoursMap source,
+    TracedContourVertex[] vertices,
+    List<NavMeshTriangle> triangles)
+        {
+            if (source.ConnectionCount == 0)
+                return;
+
+            int vertexCount = source.VertexCount;
+
+            int[] nextVertex = null;
+            int[] parents = null;
+            int[] groupCounts = null;
+            Vector3[] positionSums = null;
+
+            try
+            {
+                nextVertex = ArrayPool<int>.Shared.Rent(Math.Max(1, vertexCount));
+                parents = ArrayPool<int>.Shared.Rent(Math.Max(1, vertexCount));
+                groupCounts = ArrayPool<int>.Shared.Rent(Math.Max(1, vertexCount));
+                positionSums = ArrayPool<Vector3>.Shared.Rent(Math.Max(1, vertexCount));
+
+                Array.Fill(nextVertex, -1, 0, vertexCount);
+
+                for (int i = 0; i < vertexCount; i++)
+                    parents[i] = i;
+
+                Array.Clear(groupCounts, 0, vertexCount);
+                Array.Clear(positionSums, 0, vertexCount);
+
+                BuildNextVertexLookup(source, nextVertex);
+
+                // Строим индекс рёбер до изменения индексов вершин.
+                Dictionary<EdgeKey, TriangleEdgeReference> edgeToTriangle =
+                    new(triangles.Count * 3);
+
+                List<NavMeshTriangleConnection> ignoredConnections = new(triangles.Count);
+
+                BuildTriangleEdgeLookup(triangles, edgeToTriangle, ignoredConnections);
+
+                for (int i = 0; i < source.ConnectionCount; i++)
+                {
+                    ContourBoundaryConnection connection = source.Connections[i];
+
+                    TriangleEdgeReference edgeA = ResolveFaceTriangle(
+                        connection.FaceA,
+                        nextVertex,
+                        edgeToTriangle);
+
+                    TriangleEdgeReference edgeB = ResolveFaceTriangle(
+                        connection.FaceB,
+                        nextVertex,
+                        edgeToTriangle);
+
+                    if (edgeA.TriangleIndex == edgeB.TriangleIndex)
+                    {
+                        throw new InvalidOperationException(
+                            $"Region boundary connects triangle {edgeA.TriangleIndex} to itself.");
+                    }
+
+                    NavMeshTriangle triangleA = triangles[edgeA.TriangleIndex];
+                    NavMeshTriangle triangleB = triangles[edgeB.TriangleIndex];
+
+                    GetTriangleEdgeVertices(triangleA, edgeA.EdgeIndex, out int aStart, out int aEnd);
+                    GetTriangleEdgeVertices(triangleB, edgeB.EdgeIndex, out int bStart, out int bEnd);
+
+                    Vector3 positionAStart = vertices[aStart].Position;
+                    Vector3 positionAEnd = vertices[aEnd].Position;
+
+                    Vector3 positionBStart = vertices[bStart].Position;
+                    Vector3 positionBEnd = vertices[bEnd].Position;
+
+                    bool sameDirection =
+                        SameXZ(positionAStart, positionBStart, RegionBoundaryPositionEpsilon) &&
+                        SameXZ(positionAEnd, positionBEnd, RegionBoundaryPositionEpsilon);
+
+                    bool oppositeDirection =
+                        SameXZ(positionAStart, positionBEnd, RegionBoundaryPositionEpsilon) &&
+                        SameXZ(positionAEnd, positionBStart, RegionBoundaryPositionEpsilon);
+
+                    if (sameDirection == oppositeDirection)
+                    {
+                        throw new InvalidOperationException(
+                            $"Cannot stitch region boundary. " +
+                            $"FaceA={connection.FaceA}, FaceB={connection.FaceB}, " +
+                            $"TriangleA={edgeA.TriangleIndex}, TriangleB={edgeB.TriangleIndex}. " +
+                            $"The boundary edges do not have matching XZ endpoints.");
+                    }
+
+                    int bStartMatched = sameDirection ? bStart : bEnd;
+                    int bEndMatched = sameDirection ? bEnd : bStart;
+
+                    ValidateWeldHeight(
+                        vertices[aStart],
+                        vertices[bStartMatched],
+                        connection.FaceA,
+                        connection.FaceB);
+
+                    ValidateWeldHeight(
+                        vertices[aEnd],
+                        vertices[bEndMatched],
+                        connection.FaceA,
+                        connection.FaceB);
+
+                    // Обе пары вершин получают одного общего представителя.
+                    UnionVertices(parents, aStart, bStartMatched);
+                    UnionVertices(parents, aEnd, bEndMatched);
+                }
+
+                // Вычисляем средние координаты всех объединённых групп.
+                for (int i = 0; i < vertexCount; i++)
+                {
+                    int root = FindVertexRoot(parents, i);
+
+                    positionSums[root] += vertices[i].Position;
+                    groupCounts[root]++;
+                }
+
+                for (int i = 0; i < vertexCount; i++)
+                {
+                    if (groupCounts[i] == 0)
+                        continue;
+
+                    TracedContourVertex vertex = vertices[i];
+
+                    vertex.Position = positionSums[i] / groupCounts[i];
+
+                    vertices[i] = vertex;
+                }
+
+                // Переписываем индексы вершин всех треугольников.
+                // Теперь соседние регионы действительно используют
+                // одинаковые индексы общих вершин.
+                for (int i = 0; i < triangles.Count; i++)
+                {
+                    NavMeshTriangle triangle = triangles[i];
+
+                    triangle.A = FindVertexRoot(parents, triangle.A);
+                    triangle.B = FindVertexRoot(parents, triangle.B);
+                    triangle.C = FindVertexRoot(parents, triangle.C);
+
+                    triangles[i] = triangle;
+                }
+            }
+            finally
+            {
+                if (nextVertex != null)
+                    ArrayPool<int>.Shared.Return(nextVertex);
+
+                if (parents != null)
+                    ArrayPool<int>.Shared.Return(parents);
+
+                if (groupCounts != null)
+                    ArrayPool<int>.Shared.Return(groupCounts);
+
+                if (positionSums != null)
+                    ArrayPool<Vector3>.Shared.Return(positionSums);
+            }
+        }
+
+        private static void BuildNextVertexLookup(ContoursMap source, int[] nextVertex)
+        {
+            for (int contourIndex = 0; contourIndex < source.ContourCount; contourIndex++)
+            {
+                ContourBoundaryContourRange contour = source.Contours[contourIndex];
+
+                for (int i = 0; i < contour.VertexCount; i++)
+                {
+                    int face = contour.FirstVertex + i;
+                    nextVertex[face] = contour.FirstVertex + ((i + 1) % contour.VertexCount);
+                }
+            }
+        }
+
+        private static void BuildTriangleEdgeLookup(
+    List<NavMeshTriangle> triangles,
+    Dictionary<EdgeKey, TriangleEdgeReference> edgeToTriangle,
+    List<NavMeshTriangleConnection> internalConnections)
+        {
+            for (int triangleIndex = 0; triangleIndex < triangles.Count; triangleIndex++)
+            {
+                NavMeshTriangle triangle = triangles[triangleIndex];
+
+                RegisterTriangleEdge(edgeToTriangle, triangle.A, triangle.B, triangleIndex, 0, internalConnections);
+                RegisterTriangleEdge(edgeToTriangle, triangle.B, triangle.C, triangleIndex, 1, internalConnections);
+                RegisterTriangleEdge(edgeToTriangle, triangle.C, triangle.A, triangleIndex, 2, internalConnections);
+            }
+        }
+
+        private static void GetTriangleEdgeVertices(
+    NavMeshTriangle triangle,
+    int edgeIndex,
+    out int startVertex,
+    out int endVertex)
+        {
+            switch (edgeIndex)
+            {
+                case 0:
+                    startVertex = triangle.A;
+                    endVertex = triangle.B;
+                    break;
+
+                case 1:
+                    startVertex = triangle.B;
+                    endVertex = triangle.C;
+                    break;
+
+                case 2:
+                    startVertex = triangle.C;
+                    endVertex = triangle.A;
+                    break;
+
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(edgeIndex));
+            }
+        }
+
+        private static void ValidateWeldHeight(
+    TracedContourVertex first,
+    TracedContourVertex second,
+    int faceA,
+    int faceB)
+        {
+            float difference = MathF.Abs(first.Position.Y - second.Position.Y);
+
+            if (difference > RegionBoundaryWeldHeightEpsilon)
+            {
+                throw new InvalidOperationException(
+                    $"Region boundary height difference exceeds weld tolerance. " +
+                    $"FaceA={faceA}, FaceB={faceB}, " +
+                    $"FirstHeight={first.Position.Y}, SecondHeight={second.Position.Y}, " +
+                    $"Difference={difference}, Tolerance={RegionBoundaryWeldHeightEpsilon}.");
+            }
+        }
+
+        private static void UnionVertices(int[] parents, int first, int second)
+        {
+            int firstRoot = FindVertexRoot(parents, first);
+            int secondRoot = FindVertexRoot(parents, second);
+
+            if (firstRoot == secondRoot)
+                return;
+
+            if (firstRoot < secondRoot)
+                parents[secondRoot] = firstRoot;
+            else
+                parents[firstRoot] = secondRoot;
+        }
+
+        private static int FindVertexRoot(int[] parents, int index)
+        {
+            int root = index;
+
+            while (parents[root] != root)
+                root = parents[root];
+
+            while (parents[index] != index)
+            {
+                int next = parents[index];
+                parents[index] = root;
+                index = next;
+            }
+
+            return root;
+        }
+
+        private static bool SameXZ(Vector3 a, Vector3 b, float epsilon)
+        {
+            float dx = a.X - b.X;
+            float dz = a.Z - b.Z;
+
+            return dx * dx + dz * dz <= epsilon * epsilon;
         }
 
         private static void ValidateInput(ContoursMap source)
@@ -1035,19 +1306,15 @@ namespace GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate
 
 
         private static List<NavMeshTriangleConnection> BuildTriangleConnections(
-            ContoursMap source,
-            List<NavMeshTriangle> triangles)
+    List<NavMeshTriangle> triangles)
         {
             Dictionary<EdgeKey, TriangleEdgeReference> edgeToTriangle =
                 new(triangles.Count * 3);
 
-            // Связи между треугольниками внутри триангулированной сетки.
-            List<NavMeshTriangleConnection> internalConnections =
+            List<NavMeshTriangleConnection> connections =
                 new(triangles.Count);
 
-            for (int triangleIndex = 0;
-                 triangleIndex < triangles.Count;
-                 triangleIndex++)
+            for (int triangleIndex = 0; triangleIndex < triangles.Count; triangleIndex++)
             {
                 NavMeshTriangle triangle = triangles[triangleIndex];
 
@@ -1057,7 +1324,7 @@ namespace GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate
                     triangle.B,
                     triangleIndex,
                     0,
-                    internalConnections);
+                    connections);
 
                 RegisterTriangleEdge(
                     edgeToTriangle,
@@ -1065,7 +1332,7 @@ namespace GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate
                     triangle.C,
                     triangleIndex,
                     1,
-                    internalConnections);
+                    connections);
 
                 RegisterTriangleEdge(
                     edgeToTriangle,
@@ -1073,60 +1340,10 @@ namespace GameServer.Navigation.Builder.NavMeshBuilder.Staps.Treangulate
                     triangle.A,
                     triangleIndex,
                     2,
-                    internalConnections);
+                    connections);
             }
 
-            // Индекс граничного Face — глобальный индекс начальной вершины.
-            // nextVertex[face] — вторая вершина этой грани.
-            int[] nextVertex = new int[source.VertexCount];
-            Array.Fill(nextVertex, -1);
-
-            for (int contourIndex = 0;
-                 contourIndex < source.ContourCount;
-                 contourIndex++)
-            {
-                ContourBoundaryContourRange contour =
-                    source.Contours[contourIndex];
-
-                for (int i = 0; i < contour.VertexCount; i++)
-                {
-                    int face = contour.FirstVertex + i;
-
-                    int next = contour.FirstVertex +
-                        ((i + 1) % contour.VertexCount);
-
-                    nextVertex[face] = next;
-                }
-            }
-
-            // Сначала сохраняем связи между гранями соседних регионов.
-            // Это сохраняет прежний порядок существующих Connections.
-            List<NavMeshTriangleConnection> result =
-                new(source.ConnectionCount + internalConnections.Count);
-
-            for (int i = 0; i < source.ConnectionCount; i++)
-            {
-                ContourBoundaryConnection sourceConnection =
-                    source.Connections[i];
-
-                TriangleEdgeReference edgeA = ResolveFaceTriangle(
-                    sourceConnection.FaceA,
-                    nextVertex,
-                    edgeToTriangle);
-
-                TriangleEdgeReference edgeB = ResolveFaceTriangle(
-                    sourceConnection.FaceB,
-                    nextVertex,
-                    edgeToTriangle);
-
-                result.Add(CreateTriangleConnection(edgeA, edgeB));
-            }
-
-            // Теперь добавляем связи между треугольниками,
-            // найденные по общим рёбрам.
-            result.AddRange(internalConnections);
-
-            return result;
+            return connections;
         }
 
 

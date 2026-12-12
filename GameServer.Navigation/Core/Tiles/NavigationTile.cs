@@ -1,4 +1,5 @@
-﻿using GameServer.Domain.Services.Navigation.Models;
+﻿using GameServer.Domain.Services.Navigation.DTO;
+using GameServer.Domain.Services.Navigation.Models;
 using GameServer.Navigation.Core.Tiles.Builders.MetaDataBuilder;
 using GameServer.Navigation.Core.Tiles.Builders.Models;
 using GameServer.Navigation.Core.Tiles.Meta;
@@ -61,6 +62,27 @@ namespace GameServer.Navigation.Core.Tiles
             TileBounds = tileBounds;
         }
 
+        public void GetReachablePortals(Vector3 fromPoint, Span<AvilablePortalInNavTile> result, out int count)
+        {
+            count = 0;
+
+            if (TileState != NavigationTileState.Ready)
+                return;
+
+            for (int i = 0; i < Metadata.PortalCount; i++)
+            {
+                var portal = Metadata.Portals[i];
+
+                if (!Query.TryCalculatePathCost(NavMesh, fromPoint, portal.QueryPoint.Position, out float pathCost))
+                    continue;
+
+                if (count >= result.Length)
+                    throw new ArgumentException("Result buffer is too small.", nameof(result));
+
+                result[count++] = new AvilablePortalInNavTile(Coordinates.ToVector(), i, pathCost);
+            }
+        }
+
         public void UpdateNavMesh(NavMesh navMesh)
         {
             lock (_sync)
@@ -71,10 +93,35 @@ namespace GameServer.Navigation.Core.Tiles
             }
         }
 
+        public int GetPortalConnections(int portalIndex, Span<NavTilePortalConnection> destination)
+        {
+            int count = 0;
 
+            for (int i = 0; i < Metadata.PortalConnectionCount; i++)
+            {
+                var connection = Metadata.PortalConnections[i];
+
+                if (connection.FromPortalIndex != portalIndex)
+                    continue;
+
+                if (count >= destination.Length)
+                    throw new ArgumentException("Destination buffer is too small.", nameof(destination));
+
+                destination[count++] = connection;
+            }
+
+            return count;
+        }
         public void GetPath(Vector3 from, Vector3 to, Span<Vector3> result, out int count)
         {
-            if (!Query.TryGetPath(NavMesh,from, to, out var navMeshPath))
+            Vector3 localFrom = WorldToTileLocal(from);
+            Vector3 localTo = WorldToTileLocal(to);
+
+            Console.WriteLine($"[NavigationTile] Coordinates: ({Coordinates.X}, {Coordinates.Z})");
+            Console.WriteLine($"[NavigationTile] From: {from}");
+            Console.WriteLine($"[NavigationTile] To: {to}");
+
+            if (!Query.TryGetPath(NavMesh, localFrom, localTo, out var navMeshPath))
                 throw new NoPathException();
 
             using (navMeshPath)
@@ -84,10 +131,11 @@ namespace GameServer.Navigation.Core.Tiles
                 if (result.Length < corners.Length)
                     throw new ArgumentException("Result buffer is too small.", nameof(result));
 
-                corners.CopyTo(result);
+                for (int i = 0; i < corners.Length; i++)
+                    result[i] = TileLocalToWorld(corners[i]);
+
                 count = corners.Length;
             }
-
         }
 
         public bool TryApplyBuildResult(
@@ -169,6 +217,26 @@ namespace GameServer.Navigation.Core.Tiles
 
                 return true;
             }
+        }
+
+        private Vector3 WorldToTileLocal(Vector3 worldPosition)
+        {
+            float tileSize = TileBounds.Size;
+
+            return new Vector3(
+                worldPosition.X - Coordinates.X * tileSize,
+                worldPosition.Y,
+                worldPosition.Z - Coordinates.Z * tileSize);
+        }
+
+        public Vector3 TileLocalToWorld(Vector3 localPosition)
+        {
+            float tileSize = TileBounds.Size;
+
+            return new Vector3(
+                localPosition.X + Coordinates.X * tileSize,
+                localPosition.Y,
+                localPosition.Z + Coordinates.Z * tileSize);
         }
     }
 }

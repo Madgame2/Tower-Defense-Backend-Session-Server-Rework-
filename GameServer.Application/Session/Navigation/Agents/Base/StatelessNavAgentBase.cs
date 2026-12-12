@@ -7,11 +7,11 @@ using System.Text;
 
 namespace GameServer.Domain.Services.Navigation.Agent.Base
 {
-    public abstract class StatelessNavAgentBase:INavigationAgent
+    public abstract class StatelessNavAgentBase<TContext>:INavigationAgent<TContext> where TContext : INavAgentContext
     {
-        public abstract void SetDestenitionPoint<T>(ref T agnetContext, Vector3 destinationPoint) where T: INavAgentContext, IAgentProcessorContext;
+        public abstract void SetDestenitionPoint(ref TContext agnetContext, Vector3 destinationPoint);
 
-        public abstract void Update<T>(ref T navAgentContext) where T: INavAgentContext, IAgentProcessorContext;
+        public abstract void Update(ref TContext navAgentContext);
 
     }
 }

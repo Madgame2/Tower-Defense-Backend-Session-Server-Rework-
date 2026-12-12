@@ -11,6 +11,7 @@ namespace GameServer.Navigation.Core.Tiles.Builders.ConnectionsBuilder.imp
     internal sealed class NavTileBoundaryBuilder : INavTileBoundaryBuilder
     {
         private const float BoundaryEpsilon = 0.001f;
+        private const float BoundaryHeightEpsilon = 0.001f;
 
         public NavPortalConnection[] Build(
     NavTileMetadata firstMetadata,
@@ -106,6 +107,13 @@ namespace GameServer.Navigation.Core.Tiles.Builders.ConnectionsBuilder.imp
             float startHeight = 0f;
             float endHeight = 0f;
 
+            float firstStartHeight = 0f;
+            float firstEndHeight = 0f;
+
+            float secondStartHeight = 0f;
+            float secondEndHeight = 0f;
+
+
             for (int i = 0; i < breakpointCount; i++)
             {
                 float along = breakpoints[i];
@@ -116,21 +124,36 @@ namespace GameServer.Navigation.Core.Tiles.Builders.ConnectionsBuilder.imp
                 if (!TryGetHeightAtAlong(secondEdges, axis, along, out float secondHeight))
                     return false;
 
-                if (MathF.Abs(firstHeight - secondHeight) > BoundaryEpsilon)
-                    return false;
+                float heightDifference = MathF.Abs(firstHeight - secondHeight);
 
                 float sharedHeight = (firstHeight + secondHeight) * 0.5f;
 
                 if (i == 0)
+                {
                     startHeight = sharedHeight;
 
+                    firstStartHeight = firstHeight;
+                    secondStartHeight = secondHeight;
+                }
+
                 if (i == breakpointCount - 1)
+                {
                     endHeight = sharedHeight;
+
+                    firstEndHeight = firstHeight;
+                    secondEndHeight = secondHeight;
+                }
             }
 
             sharedSegment = new NavTileBoundarySegment(
                 new NavTileBoundaryPoint(overlapStart, startHeight),
-                new NavTileBoundaryPoint(overlapEnd, endHeight));
+                new NavTileBoundaryPoint(overlapEnd, endHeight),
+
+                new NavTileBoundaryPoint(overlapStart, firstStartHeight),
+                new NavTileBoundaryPoint(overlapEnd, firstEndHeight),
+
+                new NavTileBoundaryPoint(overlapStart, secondStartHeight),
+                new NavTileBoundaryPoint(overlapEnd, secondEndHeight));
 
             return true;
         }

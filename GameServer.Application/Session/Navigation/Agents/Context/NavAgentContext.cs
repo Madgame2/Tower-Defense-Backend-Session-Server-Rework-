@@ -7,52 +7,25 @@ using System.Text;
 namespace GameServer.Application.Session.Navigation.Agents.Context
 {
     using GameServer.Navigation.Agent.Tools.AgentProcessor.Context;
+    using GameServer.Navigation.Agent.Tools.AgentProcessor.Models;
     using System.Buffers;
     using System.Numerics;
 
-    public struct NavAgentContext : INavAgentContext, IDisposable, IAgentProcessorContext
+    public struct NavAgentContext : INavAgentContext, IAgentProcessorContext
     {
-        private Vector3[]? _referencePointsArray;
-        private int _referencePointsCount;
-        private int _referencePointIndex;
         private float _waypointReachDistance = 0.1f;
+        private int _referencePointIndex;
+        private int _currentNavTilePathIndex;
 
-        public NavAgentContext(int initialBufferCapacity = 16)
+        public NavAgentContext()
         {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(initialBufferCapacity);
-
-            _referencePointsArray = ArrayPool<Vector3>.Shared.Rent(initialBufferCapacity);
         }
 
         public Vector3 CurrentPosition { get; set; }
 
         public Vector3 DestinationPoint { get; set; }
 
-        public Span<Vector3> ReferencePointsArray => GetBuffer().AsSpan();
-
-        public int ReferencePointsCount
-        {
-            get => _referencePointsCount;
-            set
-            {
-                if (value < 0 || value > GetBuffer().Length)
-                    throw new ArgumentOutOfRangeException(nameof(value));
-
-                _referencePointsCount = value;
-            }
-        }
-
-        public bool IsPathRebuildRequired { get; set; }
-
-        public int ReferencePointIndex
-        {
-            get => _referencePointIndex;
-            set
-            {
-                ArgumentOutOfRangeException.ThrowIfNegative(value);
-                _referencePointIndex = value;
-            }
-        }
+        public Vector3 DesiredDirection { get; set; }
 
         public float WaypointReachDistance
         {
@@ -68,40 +41,61 @@ namespace GameServer.Application.Session.Navigation.Agents.Context
             }
         }
 
-        public Vector3 DesiredDirection { get; set; }
+        public bool IsPathRebuildRequired { get; set; }
 
-        public void ExpandArray()
+        // Полный маршрут, состоящий из независимых локальных маршрутов NavTile.
+        public NavigationPath? NavigationPath { get; set; }
+
+        // Асинхронное построение нового маршрута.
+        public Task<NavAgentContext> PathBuildTask { get; set; }
+
+        // Индекс текущего локального маршрута внутри NavigationPath.
+        public int CurrentNavTilePathIndex
         {
-            Vector3[] currentBuffer = GetBuffer();
-            int newCapacity = checked(currentBuffer.Length * 2);
-
-            Vector3[] newBuffer = ArrayPool<Vector3>.Shared.Rent(newCapacity);
-
-            currentBuffer.AsSpan(0, _referencePointsCount).CopyTo(newBuffer);
-
-            _referencePointsArray = newBuffer;
-
-            ArrayPool<Vector3>.Shared.Return(currentBuffer);
+            get => _currentNavTilePathIndex;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                _currentNavTilePathIndex = value;
+            }
         }
+
+        // Индекс текущей точки внутри активного локального маршрута.
+        public int ReferencePointIndex
+        {
+            get => _referencePointIndex;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                _referencePointIndex = value;
+            }
+        }
+
+        // Текущий локальный маршрут агента.
+        public NavTileLocalPath? CurrentNavTilePath
+        {
+            get
+            {
+                if (NavigationPath is null)
+                    return null;
+
+                if ((uint)_currentNavTilePathIndex >= (uint)NavigationPath.Segments.Length)
+                    return null;
+
+                return NavigationPath.Segments[_currentNavTilePathIndex];
+            }
+        }
+
+        public Vector3 PathBuildDestination { get; internal set; }
 
         public void ResetPath()
         {
-            _referencePointsCount = 0;
+            NavigationPath = null;
+
+            _currentNavTilePathIndex = 0;
             _referencePointIndex = 0;
+
             DesiredDirection = Vector3.Zero;
-        }
-
-        public void Dispose()
-        {
-            Vector3[]? buffer = Interlocked.Exchange(ref _referencePointsArray, null);
-
-            if (buffer is not null)
-                ArrayPool<Vector3>.Shared.Return(buffer);
-        }
-
-        private Vector3[] GetBuffer()
-        {
-            return _referencePointsArray ?? throw new ObjectDisposedException(nameof(NavAgentContext));
         }
     }
 }

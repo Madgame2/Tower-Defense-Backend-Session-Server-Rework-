@@ -1,9 +1,16 @@
 ﻿using GameServer.Application.Messaging;
 using GameServer.Domain.Services.Navigation;
+using GameServer.Domain.Services.Navigation.DTO;
 using GameServer.Domain.SessionWorld.Meta.Interfaces;
 using GameServer.Navigation.Agent.Tools.AgentProcessor.Context;
+using GameServer.Navigation.Agent.Tools.AgentProcessor.Models;
+using GameServer.Navigation.Agent.Tools.AgentProcessor.Services.PathService;
+using GameServer.Navigation.Agent.Tools.AgentProcessor.Services.PathService.Model;
+using GameServer.Navigation.Core.Tiles;
+using GameServer.Navigation.Core.Tiles.Meta;
 using GameServer.Navigation.NavigationMesh.Query.Exceptions;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
@@ -13,57 +20,141 @@ namespace GameServer.Navigation.Agent.Tools.AgentProcessor
     public class NavigatioAgentProcessor
     {
         private readonly INavigationWorld _linkedWorld;
+        private readonly INavigationWorldPortalGraph _navWorldGraph;
         private readonly IChunksSettings _chunkSettings;
+        private readonly INavTilePathService _navTilePathService;
 
-        public NavigatioAgentProcessor(INavigationWorld linkedWorld,IChunksSettings chunksSettings)
+        public NavigatioAgentProcessor(INavigationWorld linkedWorld, INavigationWorldPortalGraph navWordlGraph, IChunksSettings chunksSettings, INavTilePathService navTilePathService)
         {
             _linkedWorld = linkedWorld;
             _chunkSettings = chunksSettings;
+            _navWorldGraph = navWordlGraph;
+            _navTilePathService = navTilePathService;
         }
 
         public void ProcessNavPath<T>(ref T context) where T : IAgentProcessorContext
         {
-            ReadOnlySpan<Vector3> points = context.ReferencePointsArray[..context.ReferencePointsCount];
+            NavigationPath? navigationPath = context.NavigationPath;
 
-            int pointIndex = context.ReferencePointIndex;
-
-            if (!TryGetDirection(context.CurrentPosition, points, ref pointIndex, context.WaypointReachDistance, out Vector3 direction))
+            if (navigationPath is null)
             {
                 context.DesiredDirection = Vector3.Zero;
-                context.ReferencePointIndex = pointIndex;
                 return;
             }
 
-            context.DesiredDirection = direction;
-            context.ReferencePointIndex = pointIndex;
+            while (context.CurrentNavTilePathIndex < navigationPath.Segments.Length)
+            {
+                NavTileLocalPath currentPath = navigationPath.Segments[context.CurrentNavTilePathIndex];
+
+                ReadOnlySpan<Vector3> points = currentPath.ReferencePoints.AsSpan(0, currentPath.ReferencePointsCount);
+
+                int pointIndex = context.ReferencePointIndex;
+
+                if (TryGetDirection(context.CurrentPosition, points, ref pointIndex, context.WaypointReachDistance, out Vector3 direction))
+                {
+                    context.DesiredDirection = direction;
+                    context.ReferencePointIndex = pointIndex;
+                    return;
+                }
+
+                // Текущий локальный маршрут завершён.
+                context.CurrentNavTilePathIndex++;
+                context.ReferencePointIndex = 0;
+            }
+
+            // Все локальные маршруты завершены.
+            context.DesiredDirection = Vector3.Zero;
         }
 
-        public bool TryBuildPath<T>(Vector3 fromPoint, Vector3 destinationPoint,ref T buildedAgentContext) where T : IAgentProcessorContext
+        public async Task<T> TryBuildPath<T>(Vector3 fromPoint, Vector3 destinationPoint, T buildedAgentContext)
+    where T : struct, IAgentProcessorContext
         {
             Vector2 sourceTile = DefineTille(fromPoint);
             Vector2 destinationTile = DefineTille(destinationPoint);
 
-            if (sourceTile != destinationTile)
-                throw new NotImplementedException();
+            NavTilePath globalPath = await _navTilePathService.TryGetPathThroughNavTiles(fromPoint, destinationPoint) ?? throw new NoPathException();
 
-            var sourceNavTile = _linkedWorld.GetNavTile(sourceTile);
+
+            NavigationPath navigationPath = BuildLocalPaths(globalPath, fromPoint, destinationPoint);
+
+            buildedAgentContext.NavigationPath = navigationPath;
+
+            return buildedAgentContext;
+        }
+
+        private NavigationPath BuildLocalPaths(NavTilePath globalPath, Vector3 fromPoint, Vector3 destinationPoint)
+        {
+            int tileCount = globalPath.Steps.Length;
+
+            if (tileCount == 0)
+                throw new NoPathException();
+
+            if (globalPath.Transitions.Length != tileCount - 1)
+                throw new InvalidOperationException("Invalid NavTile path transitions.");
+
+            var transitionPoints = new Vector3[globalPath.Transitions.Length];
+
+            for (int i = 0; i < globalPath.Transitions.Length; i++)
+            {
+                var transition = globalPath.Transitions[i];
+
+                transitionPoints[i] = _navWorldGraph.GetTransitionPoint(
+                    transition.BoundaryKey,
+                    transition.SharedSegment);
+            }
+
+            var localPaths = new NavTileLocalPath[tileCount];
+
+            for (int i = 0; i < tileCount; i++)
+            {
+                var step = globalPath.Steps[i];
+
+                if (i > 0 && globalPath.Transitions[i - 1].ToPortalIndex != step.EntryPortalIndex)
+                    throw new InvalidOperationException("Entry portal does not match previous transition.");
+
+                if (i < tileCount - 1 && globalPath.Transitions[i].FromPortalIndex != step.ExitPortalIndex)
+                    throw new InvalidOperationException("Exit portal does not match next transition.");
+
+                Vector3 entryPoint = i == 0 ? fromPoint : transitionPoints[i - 1];
+                Vector3 exitPoint = i == tileCount - 1 ? destinationPoint : transitionPoints[i];
+
+                var navTile = (NavigationTile)_linkedWorld.GetNavTile(step.NavTileCoordinates);
+                Vector3[] referencePoints = BuildLocalPath(navTile, entryPoint, exitPoint);
+
+                localPaths[i] = new NavTileLocalPath(navTile, step, entryPoint, exitPoint, referencePoints);
+            }
+
+            return new NavigationPath(localPaths, globalPath.TotalCost);
+        }
+
+        private static Vector3[] BuildLocalPath(NavigationTile navTile, Vector3 entryPoint, Vector3 exitPoint)
+        {
+            int initialCapacity = 16;
 
             while (true)
             {
+                Vector3[] rentedBuffer = ArrayPool<Vector3>.Shared.Rent(initialCapacity);
+
                 try
                 {
-                    sourceNavTile.GetPath(fromPoint, destinationPoint, buildedAgentContext.ReferencePointsArray, out var ReferencePointsCount);
-                    buildedAgentContext.ReferencePointsCount = ReferencePointsCount;
+                    try
+                    {
+                        navTile.GetPath(entryPoint, exitPoint, rentedBuffer, out int referencePointsCount);
 
-                    return true;
+                        var referencePoints = new Vector3[referencePointsCount];
+
+                        rentedBuffer.AsSpan(0, referencePointsCount).CopyTo(referencePoints);
+
+                        return referencePoints;
+                    }
+                    catch (ArgumentException)
+                    {
+                        initialCapacity = checked(rentedBuffer.Length * 2);
+                    }
                 }
-                catch (NoPathException ex)
+                finally
                 {
-                    return false;
-                }
-                catch (ArgumentException ex)
-                {
-                    buildedAgentContext.ExpandArray();
+                    ArrayPool<Vector3>.Shared.Return(rentedBuffer);
                 }
             }
         }

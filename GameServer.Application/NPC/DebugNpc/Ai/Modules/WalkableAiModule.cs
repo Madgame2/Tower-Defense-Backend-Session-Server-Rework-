@@ -41,7 +41,7 @@ namespace GameServer.Application.NPC.DebugNpc.Ai.Modules
 
             npcNavAgentComponent.Context.CurrentPosition = possitionComponent.Position;
 
-            ((StatelessNavAgentBase)npcNavAgentComponent.StatelesNavAgent).Update(ref context);
+            npcNavAgentComponent.StatelesNavAgent.Update(ref context);
 
             _moveDirectionStash.Set(npcEntity, new MoveDirectionComponent { Direction = context.DesiredDirection });
         }

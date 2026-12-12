@@ -13,8 +13,13 @@ namespace GameServer.Navigation.Core.Tiles.Meta
 
         public NavTileCoordinates(int x, int z) : this()
         {
-            X = z;
+            X = x;
             Z = z;
+        }
+
+        public Vector2 ToVector()
+        {
+            return new Vector2(X, Z);
         }
     }
 }

@@ -4,6 +4,7 @@ using GameServer.Application.NPC.DebugNpc.Ai;
 using GameServer.Application.NPC.DebugNpc.Ai.Modules;
 using GameServer.Application.Services.LightEnityesSpawner;
 using GameServer.Application.Services.LightEnityesSpawnerService.Extentions;
+using GameServer.Application.Session.Navigation.Agents;
 using GameServer.Application.Session.Navigation.Agents.Context;
 using GameServer.Domain.Behaviors.Stateless;
 using GameServer.Domain.NPC.Factory;
@@ -50,7 +51,7 @@ namespace GameServer.Application.NPC.DebugNpc.Factory
             var npcPossition_y = await _world.worldQueryService.GetHeightAt(-5, -5);
             var npcPossition = new Vector3(-5, npcPossition_y, -5);
 
-            var navAgent = _world.NavWorld.GetStatelessNavAgent(()=>new NavAgentContext(16),out var agentContext);
+            var navAgent = _world.NavWorld.GetStatelessNavAgent(()=>new NavAgentContext(),out var agentContext);
 
             var hitBoxdata = new HitboxData
             {
@@ -63,9 +64,9 @@ namespace GameServer.Application.NPC.DebugNpc.Factory
 
             var aiController = new DebugNpcAiController(_world);
 
-            var newPossition = new Vector3(npcPossition.X + 5, npcPossition.Y, npcPossition.Z);
+            var newPossition = new Vector3(npcPossition.X + 1, npcPossition.Y, npcPossition.Z-12);
 
-            ((StatelessNavAgentBase)navAgent).SetDestenitionPoint(ref agentContext, newPossition);
+            ((StatelessNavAgent)navAgent).SetDestenitionPoint(ref agentContext, newPossition);
 
             var NPC = _lightEntitySpawner.CreateEntity()
                  .With<NPCTag>()
@@ -76,7 +77,7 @@ namespace GameServer.Application.NPC.DebugNpc.Factory
                     new WalkableAiModule(_world)
                  }
                  })
-                 .With(new NavAgentComponent<NavAgentContext> { StatelesNavAgent = navAgent, Context = agentContext })
+                 .With(new NavAgentComponent<NavAgentContext> { StatelesNavAgent = (StatelessNavAgent)navAgent, Context = agentContext })
                  .With(new HPComponent { HP = 100 })
                  .With(new ObjectControllerComponent { ObjectController = new DebugNPCController(_world) })
                  .With(new LightHitBoxComponent { Data = hitBoxdata })

@@ -39,14 +39,17 @@ namespace GameServer.GameLoop.Core.Systems.NPC._TEMP
 
                 var velocity = velocityComponent.Velocity;
 
-                if (velocity.LengthSquared() < 0.0001f)
+                // Для наземного NPC учитываем только движение по XZ.
+                var direction = new Vector3(velocity.X, 0f, velocity.Z);
+
+                if (direction.LengthSquared() < 0.0001f)
                     continue;
 
-                var direction = Vector3.Normalize(velocity);
-                Vector3 up = Vector3.UnitY;
+                direction = Vector3.Normalize(direction);
 
-                Matrix4x4 lookMatrix = Matrix4x4.CreateLookAt(Vector3.Zero, direction, up);
-                var rotation = Quaternion.CreateFromRotationMatrix(lookMatrix);
+                Matrix4x4 rotationMatrix = Matrix4x4.CreateWorld(Vector3.Zero, -direction, Vector3.UnitY);
+
+                Quaternion rotation = Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(rotationMatrix));
 
                 rotationComponent.Rotation = rotation;
             }

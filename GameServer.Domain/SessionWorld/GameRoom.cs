@@ -141,10 +141,8 @@ namespace GameServer.Domain.SessionWorld
             _indicesStorage.Add(indexsystem);
         }
 
-        public async Task<Chank> GetOrGenerateChunkAsync(float worldX, float worldZ)
+        public async Task<Chank> GetOrGenerateChunkByPivotAsync(Vector2 pivot)
         {
-            var pivot = CalculateChunkPivot(worldX, worldZ);
-
             var chunk = _chunkStorage.Get(pivot);
 
             if (chunk != null)
@@ -155,6 +153,13 @@ namespace GameServer.Domain.SessionWorld
             _objectRegistry.Add(chunk);
 
             return chunk;
+        }
+
+        public Task<Chank> GetOrGenerateChunkByWorldPositionAsync(float worldX, float worldZ)
+        {
+            var pivot = CalculateChunkPivot(worldX, worldZ);
+
+            return GetOrGenerateChunkByPivotAsync(pivot);
         }
 
         private Vector2 CalculateChunkPivot(float worldX, float worldZ)

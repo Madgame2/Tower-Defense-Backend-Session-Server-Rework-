@@ -27,7 +27,7 @@ namespace GameServer.Navigation.Core.ExtentionsMethods
             services.AddSingleton<INavTileBoundaryBuilder, NavTileBoundaryBuilder>();
             services.AddSingleton<INavTileFactory, NavTileFactory>();
 
-            services.AddSingleton<NavigatioAgentProcessor>();
+           //services.AddSingleton<NavigatioAgentProcessor>();
             services.AddSingleton<NavMeshQuery>();
             services.AddSingleton<INavMeshPathFinder,NavMeshPathfinder>();
 

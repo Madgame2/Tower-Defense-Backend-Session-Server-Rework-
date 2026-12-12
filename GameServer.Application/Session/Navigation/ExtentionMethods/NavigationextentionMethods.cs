@@ -30,7 +30,7 @@ namespace GameServer.Application.Session.Navigation.ExtentionMethods
             services.AddTransient<INavigationWorld>(sp =>
                 sp.GetRequiredService<NavigationWorld>());
 
-            services.AddSingleton<StatelesNavAgent>();
+            //services.AddSingleton<StatelessNavAgent>();
 
             return services;
         }

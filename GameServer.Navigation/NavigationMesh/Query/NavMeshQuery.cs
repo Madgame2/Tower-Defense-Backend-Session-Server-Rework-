@@ -32,6 +32,10 @@ namespace GameServer.Navigation.NavigationMesh.Query
             if (!TryFindContainingTriangle(navMesh,from, float.PositiveInfinity, out int fromIndex, out Vector3 surfaceStart))
                 return false;
 
+            Console.WriteLine($"[FindTriangle] Position: {to}");
+            Console.WriteLine($"[FindTriangle] TriangleCount: {navMesh.TriangleCount}");
+            Console.WriteLine($"[FindTriangle] HasSpatialIndex: {navMesh.TriangleIndex != null}");
+
             if (!TryFindContainingTriangle(navMesh,to, float.PositiveInfinity, out int toIndex, out Vector3 surfaceGoal))
                 return false;
 
@@ -46,6 +50,25 @@ namespace GameServer.Navigation.NavigationMesh.Query
 
 
             return true;
+        }
+
+        public bool TryCalculatePathCost(NavMesh navMesh, Vector3 from, Vector3 to, out float cost)
+        {
+            cost = float.PositiveInfinity;
+
+            if (!TryFindContainingTriangle(navMesh, from, float.PositiveInfinity, out int fromIndex, out Vector3 surfaceStart))
+                return false;
+
+            if (!TryFindContainingTriangle(navMesh, to, float.PositiveInfinity, out int toIndex, out Vector3 surfaceGoal))
+                return false;
+
+            return _pathFinder.TryCalculatePathCost(
+                navMesh,
+                fromIndex,
+                toIndex,
+                surfaceStart,
+                surfaceGoal,
+                out cost);
         }
 
         public bool TryCalculatePathCost(NavMesh navMesh,NavMeshQueryPoint from, NavMeshQueryPoint to, out float cost)
@@ -81,7 +104,9 @@ namespace GameServer.Navigation.NavigationMesh.Query
             Vector3 bestSurfacePosition = default;
             float bestVerticalDistance = float.PositiveInfinity;
 
-            if (navMesh.TriangleIndex == null)
+            bool useSpatialIndex = false; // Только для диагностики
+
+            if (!useSpatialIndex || navMesh.TriangleIndex == null)
             {
                 for (int i = 0; i < navMesh.TriangleCount; i++)
                 {

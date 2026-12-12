@@ -103,7 +103,23 @@ namespace GameServer.Navigation.NavigationMesh.Query.PathSmoother.Modules
                 bool oppositeDirection = NavMeshGeometry.SamePosition(destinationStart, sourceEnd, scale) && NavMeshGeometry.SamePosition(destinationEnd, sourceStart, scale);
 
                 if (!sameDirection && !oppositeDirection)
-                    throw new InvalidOperationException($"Adjacent triangles {transition.TriangleA} and {transition.TriangleB} do not share the specified portal edge.");
+                {
+
+                    float directError = Vector3.Distance(sourceStart, destinationStart) + Vector3.Distance(sourceEnd, destinationEnd);
+
+                    float reverseError =
+                        Vector3.Distance(sourceStart, destinationEnd) +
+                        Vector3.Distance(sourceEnd, destinationStart);
+
+
+                    throw new InvalidOperationException(
+                            $"Invalid NavMesh adjacency: " +
+                            $"TriangleA={transition.TriangleA}, EdgeA={transition.EdgeA}; " +
+                            $"TriangleB={transition.TriangleB}, EdgeB={transition.EdgeB}. " +
+                            $"SourceEdge=[{sourceStart} -> {sourceEnd}], " +
+                            $"DestinationEdge=[{destinationStart} -> {destinationEnd}]. " +
+                            $"DirectError={directError}, ReverseError={reverseError}.");
+                }
             }
         }
 
