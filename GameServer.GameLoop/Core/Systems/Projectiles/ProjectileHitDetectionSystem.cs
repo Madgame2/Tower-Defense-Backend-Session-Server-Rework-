@@ -159,7 +159,7 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
                         out Vector3 point,
                         out Vector3 normal))
                     {
-                        _eventQueue.Enqueue(HitObjectEvent.Static(projectileIdComponent.ObjectId, point, normal));
+                        _eventQueue.Enqueue(HitObjectEvent.Static(projectileIdComponent.ObjectId, point, rotationComponent.Rotation));
                     }
                 }
 
@@ -185,7 +185,7 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
                         out Vector3 point,
                         out Vector3 normal))
                     {
-                        _eventQueue.Enqueue(HitObjectEvent.GameObject(projectileIdComponent.ObjectId, dnamicCandidate.GameObject.ObjectId, TEMP_DAMAGE, point, normal));
+                        _eventQueue.Enqueue(HitObjectEvent.GameObject(projectileIdComponent.ObjectId, dnamicCandidate.GameObject.ObjectId, TEMP_DAMAGE, point, rotationComponent.Rotation));
                     }
                 }
 
@@ -209,7 +209,7 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
                         out Vector3 point,
                         out Vector3 normal))
                     {
-                        _eventQueue.Enqueue(HitObjectEvent.Entity(projectileIdComponent.ObjectId, hittableIdComponent.ObjectId, TEMP_DAMAGE, possitionComponent.Position, normal));
+                        _eventQueue.Enqueue(HitObjectEvent.Entity(projectileIdComponent.ObjectId, hittableIdComponent.ObjectId, TEMP_DAMAGE, possitionComponent.Position, rotationComponent.Rotation));
                     }
                 }
             }

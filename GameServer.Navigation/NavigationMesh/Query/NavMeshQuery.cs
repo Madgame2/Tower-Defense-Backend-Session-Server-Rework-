@@ -32,10 +32,6 @@ namespace GameServer.Navigation.NavigationMesh.Query
             if (!TryFindContainingTriangle(navMesh,from, float.PositiveInfinity, out int fromIndex, out Vector3 surfaceStart))
                 return false;
 
-            Console.WriteLine($"[FindTriangle] Position: {to}");
-            Console.WriteLine($"[FindTriangle] TriangleCount: {navMesh.TriangleCount}");
-            Console.WriteLine($"[FindTriangle] HasSpatialIndex: {navMesh.TriangleIndex != null}");
-
             if (!TryFindContainingTriangle(navMesh,to, float.PositiveInfinity, out int toIndex, out Vector3 surfaceGoal))
                 return false;
 

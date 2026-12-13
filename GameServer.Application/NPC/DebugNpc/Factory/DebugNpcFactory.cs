@@ -64,7 +64,7 @@ namespace GameServer.Application.NPC.DebugNpc.Factory
 
             var aiController = new DebugNpcAiController(_world);
 
-            var newPossition = new Vector3(npcPossition.X + 1, npcPossition.Y, npcPossition.Z-12);
+            var newPossition = new Vector3(npcPossition.X + 1, npcPossition.Y, npcPossition.Z-13);
 
             ((StatelessNavAgent)navAgent).SetDestenitionPoint(ref agentContext, newPossition);
 

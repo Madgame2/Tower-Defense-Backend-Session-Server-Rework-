@@ -57,7 +57,7 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
                 {
 
                     case HitTargetType.Entity:
-                        SendHitEvevent(tick,hitEvent.ProjectileId, hitEvent.TargetId,hitEvent.Point);
+                        SendHitEvevent(tick,hitEvent.ProjectileId, hitEvent.TargetId,hitEvent.Point, hitEvent.Rotaion);
                         ProcessDamageToEntity(hitEvent.TargetId, hitEvent.Damage);
                         DeleteProjectile(hitEvent.ProjectileId);
                         break;
@@ -68,19 +68,20 @@ namespace GameServer.GameLoop.Core.Systems.Projectiles
                         break;
 
                     case HitTargetType.Static:
-                        _logger.LogInformation("STATICk");
+                        SendHitEvevent(tick, hitEvent.ProjectileId, hitEvent.TargetId, hitEvent.Point, hitEvent.Rotaion);
                         DeleteProjectile(hitEvent.ProjectileId);
                         break;
                 }
             }
         }
 
-        private void SendHitEvevent(uint tick, uint projectileId, uint targetId, Vector3 hitPoint)
+        private void SendHitEvevent(uint tick, uint projectileId, uint targetId, Vector3 hitPoint, Quaternion rotation)
         {
             var hitPayload = new HitPayload
             {
                 TargetId = targetId,
-                WorldHitPoint = hitPoint
+                WorldHitPoint = hitPoint,
+                Rotation = rotation,
             };
 
             var projectiPayload = new ProjectileEventPayload

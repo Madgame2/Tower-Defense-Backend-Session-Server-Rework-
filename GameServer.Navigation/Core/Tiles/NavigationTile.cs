@@ -117,10 +117,6 @@ namespace GameServer.Navigation.Core.Tiles
             Vector3 localFrom = WorldToTileLocal(from);
             Vector3 localTo = WorldToTileLocal(to);
 
-            Console.WriteLine($"[NavigationTile] Coordinates: ({Coordinates.X}, {Coordinates.Z})");
-            Console.WriteLine($"[NavigationTile] From: {from}");
-            Console.WriteLine($"[NavigationTile] To: {to}");
-
             if (!Query.TryGetPath(NavMesh, localFrom, localTo, out var navMeshPath))
                 throw new NoPathException();
 

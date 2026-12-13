@@ -15,11 +15,11 @@ namespace GameServer.Domain.Services.EventQueue.DTO
         public uint TargetId;
 
         public Vector3 Point;
-        public Vector3 Normal;
+        public Quaternion Rotaion;
 
         public float Damage;
 
-        public static HitObjectEvent Entity(uint projectileID, uint targetID, float damage, Vector3 point, Vector3 normal)
+        public static HitObjectEvent Entity(uint projectileID, uint targetID, float damage, Vector3 point, Quaternion rotation)
         {
             return new HitObjectEvent
             {
@@ -31,11 +31,11 @@ namespace GameServer.Domain.Services.EventQueue.DTO
                 Damage = damage,
 
                 Point = point,
-                Normal = normal
+                Rotaion = rotation
             };
         }
 
-        public static HitObjectEvent GameObject(uint projectileID, uint targetID, float damage, Vector3 point, Vector3 normal)
+        public static HitObjectEvent GameObject(uint projectileID, uint targetID, float damage, Vector3 point, Quaternion rotation)
         {
             return new HitObjectEvent
             {
@@ -47,11 +47,11 @@ namespace GameServer.Domain.Services.EventQueue.DTO
                 Damage = damage,
 
                 Point = point,
-                Normal = normal
+                Rotaion = rotation
             };
         }
 
-        public static HitObjectEvent Static(uint objectId, Vector3 point, Vector3 normal)
+        public static HitObjectEvent Static(uint objectId, Vector3 point, Quaternion rotation)
         {
             return new HitObjectEvent
             {
@@ -60,7 +60,7 @@ namespace GameServer.Domain.Services.EventQueue.DTO
                 ProjectileId = objectId,
 
                 Point = point,
-                Normal = normal
+                Rotaion = rotation
             };
         }
     }

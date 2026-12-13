@@ -10,10 +10,11 @@ namespace GameServer.Domain.SessionWorld.Interfaces.ReplicationService.Models.Ga
     {
         public uint TargetId;
         public Vector3 WorldHitPoint;
+        public Quaternion Rotation;
 
         public int GetSize()
         {
-            return 4 + sizeof(float)*3;
+            return 4 + sizeof(float)*3 + sizeof(float)*4;
         }
 
         public int WriteTo(Span<byte> destination)
@@ -28,6 +29,11 @@ namespace GameServer.Domain.SessionWorld.Interfaces.ReplicationService.Models.Ga
             BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(4, 4), WorldHitPoint.X);
             BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(8, 4), WorldHitPoint.Y);
             BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(12, 4), WorldHitPoint.Z);
+
+            BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(16, 4), Rotation.X);
+            BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(20, 4), Rotation.Y);
+            BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(24, 4), Rotation.Z);
+            BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(28, 4), Rotation.W);
 
             return GetSize();
         }

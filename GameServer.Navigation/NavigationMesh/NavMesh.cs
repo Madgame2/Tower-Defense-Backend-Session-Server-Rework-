@@ -491,15 +491,6 @@ namespace GameServer.Navigation.NavigationMesh
                     int edgeA = connection.TriangleA * EdgesPerTriangle + connection.EdgeA;
                     int edgeB = connection.TriangleB * EdgesPerTriangle + connection.EdgeB;
 
-                    if ((edgeA == 121 && edgeB == 18) || (edgeA == 18 && edgeB == 121))
-                    {
-                        Console.WriteLine(
-                            $"[NavMesh] Invalid pair from data.Connections: " +
-                            $"Index={i}, " +
-                            $"TriangleA={connection.TriangleA}, EdgeA={connection.EdgeA}, " +
-                            $"TriangleB={connection.TriangleB}, EdgeB={connection.EdgeB}");
-                    }
-
                     AddNeighborPair(edgeA, edgeB, pairs, uniquePairs);
                 }
 
