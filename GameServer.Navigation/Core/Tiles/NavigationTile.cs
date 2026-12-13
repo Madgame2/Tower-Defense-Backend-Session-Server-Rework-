@@ -8,6 +8,7 @@ using GameServer.Navigation.Core.Tiles.Notification.Delegates;
 using GameServer.Navigation.NavigationMesh;
 using GameServer.Navigation.NavigationMesh.Query;
 using GameServer.Navigation.NavigationMesh.Query.Exceptions;
+using GameServer.Navigation.NavigationMesh.Query.PathFinder.Model;
 using System;
 using System.Collections.Generic;
 using System.Numerics;

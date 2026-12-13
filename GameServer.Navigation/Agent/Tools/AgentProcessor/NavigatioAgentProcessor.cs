@@ -66,8 +66,7 @@ namespace GameServer.Navigation.Agent.Tools.AgentProcessor
             context.DesiredDirection = Vector3.Zero;
         }
 
-        public async Task<T> TryBuildPath<T>(Vector3 fromPoint, Vector3 destinationPoint, T buildedAgentContext)
-    where T : struct, IAgentProcessorContext
+        public async Task<T> TryBuildPath<T>(Vector3 fromPoint, Vector3 destinationPoint, T buildedAgentContext)where T : struct, IAgentProcessorContext
         {
             Vector2 sourceTile = DefineTille(fromPoint);
             Vector2 destinationTile = DefineTille(destinationPoint);
